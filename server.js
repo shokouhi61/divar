@@ -1,5 +1,6 @@
 const express = require("express");
 const path = require("path");
+const { initDb } = require("./src/db");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -16,6 +17,16 @@ app.use((req, res) => {
   res.status(404).json({ error: "not_found" });
 });
 
-app.listen(PORT, () => {
-  console.log("Server started on port " + PORT);
-});
+async function start() {
+  try {
+    await initDb();
+  } catch (e) {
+    console.error("Database error:", e.message);
+  }
+
+  app.listen(PORT, () => {
+    console.log("Server started on port " + PORT);
+  });
+}
+
+start();
