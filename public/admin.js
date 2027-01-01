@@ -70,14 +70,23 @@ async function renderAdminChat(userId) {
     } catch (e) {}
   }
 
-  document.getElementById("msgSend").onclick = async () => {
+  async function send() {
     const body = input.value.trim();
     if (!body) return;
-    input.value = "";
-    await api("/admin/reply/" + userId, { method: "POST", body: JSON.stringify({ body }) });
-    lastCount = -1;
-    load();
-  };
+    try {
+      await api("/admin/reply/" + userId, { method: "POST", body: { body } });
+      input.value = "";
+      lastCount = -1;
+      load();
+    } catch (e) {
+      showError("پاسخ ارسال نشد. دوباره تلاش کن.");
+    }
+  }
+
+  document.getElementById("msgSend").onclick = send;
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") send();
+  });
 
   load();
   window.__msgTimer = setInterval(load, 2000);
