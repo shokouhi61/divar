@@ -69,7 +69,7 @@ router.post("/ads", auth, async (req, res) => {
   }
 
   const cleanImages = Array.isArray(images)
-    ? images.filter(u => typeof u === "string" && u.startsWith("https://")).slice(0, 5)
+    ? images.filter(u => typeof u === "string" && u.startsWith("/api/photo/")).slice(0, 10)
     : [];
 
   const { rows } = await pool.query(
