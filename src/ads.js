@@ -134,5 +134,52 @@ router.get("/favorites", auth, async (req, res) => {
   );
   res.json({ ads: rows });
 });
+router.post("/upload-photo", auth, async (req, res) => {
+  const member = req.isAdmin || await checkMembership(req.user.id);
+  if (!member) return res.status(403).json({ error: "not_member" });
+
+  const dataUrl = String(req.body.image || "");
+  const match = dataUrl.match(/^data:image\/(jpeg|png|webp);base64,(.+)$/);
+  if (!match) return res.status(400).json({ error: "bad_image" });
+
+  const buffer = Buffer.from(match[2], "base64");
+  if (buffer.length > 5 * 1024 * 1024) {
+    return res.status(400).json({ error: "too_big" });
+  }
+
+  const form = new FormData();
+  form.append("chat_id", process.env.ADMIN_ID);
+  form.append("disable_notification", "true");
+  form.append("photo", new Blob([buffer], { type: "image/" + match[1] }), "photo.jpg");
+
+  const tgRes = await fetch(
+    "https://api.telegram.org/bot" + process.env.BOT_TOKEN + "/sendPhoto",
+    { method: "POST", body: form }
+  );
+  const tgData = await tgRes.json();
+  if (!tgData.ok) return res.status(502).json({ error: "upload_failed" });
+
+  const photos = tgData.result.photo;
+  const fileId = photos[photos.length - 1].file_id;
+  res.json({ url: "/api/photo/" + fileId });
+});
+
+router.get("/photo/:fileId", async (req, res) => {
+  const infoRes = await fetch(
+    "https://api.telegram.org/bot" + process.env.BOT_TOKEN +
+    "/getFile?file_id=" + encodeURIComponent(req.params.fileId)
+  );
+  const info = await infoRes.json();
+  if (!info.ok) return res.status(404).end();
+
+  const fileRes = await fetch(
+    "https://api.telegram.org/file/bot" + process.env.BOT_TOKEN + "/" + info.result.file_path
+  );
+  if (!fileRes.ok) return res.status(404).end();
+
+  res.setHeader("Content-Type", "image/jpeg");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.send(Buffer.from(await fileRes.arrayBuffer()));
+});
 
 module.exports = router;
