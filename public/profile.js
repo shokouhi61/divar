@@ -23,7 +23,9 @@ async function renderProfile() {
               ${statusLabel(ad.status)} · ${timeAgo(ad.created_at)}
               · 👁️ ${Number(ad.views).toLocaleString("fa-IR")}
             </p>
-            <p class="hint">${esc(ad.city)}${ad.district ? "، " + esc(ad.district) : ""}</p>
+            <p class="hint">
+              ${esc(ad.subcategory || "")} · ${esc(ad.city)}${ad.district ? "، " + esc(ad.district) : ""}
+            </p>
             <p style="white-space:pre-wrap;line-height:1.9">${esc(ad.description)}</p>
             ${ad.images && ad.images.length
               ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
@@ -78,6 +80,9 @@ async function renderEditAd(id) {
     existingPhotos = ad.images || [];
     const yerevan = ad.city === "ایروان" || ad.city === "کل ارمنستان";
     const other = ad.city === "سایر شهرهای ارمنستان" || ad.city === "کل ارمنستان";
+    const selectedDistricts = ad.district
+      ? ad.district.split("،").map(s => s.trim())
+      : [];
 
     appEl.innerHTML = `
       <h2>✏️ ویرایش آگهی</h2>
@@ -96,6 +101,8 @@ async function renderEditAd(id) {
 
       <label>قیمت (درام) - اگر توافقی است خالی بگذار</label>
       <input id="fPrice" type="number" inputmode="numeric" value="${ad.price || ""}">
+
+      ${categoryFieldsHtml(ad.category, ad.subcategory)}
 
       <label>محدوده آگهی (می‌توانی هر دو را تیک بزنی)</label>
       <div class="card" style="display:flex;flex-direction:column;gap:12px">
@@ -129,9 +136,10 @@ async function renderEditAd(id) {
       ${navHtml("me")}
     `;
 
-    updateDistrict();
-    const districtEl = document.getElementById("fDistrict");
-    if (districtEl && ad.district) districtEl.value = ad.district;
+    fillSubcategories();
+    updateDistrict(selectedDistricts);
+    const districtInput = document.getElementById("fDistrict");
+    if (districtInput && ad.district) districtInput.value = ad.district;
     renderExistingPreview();
     window.scrollTo(0, 0);
   } catch (e) {
@@ -163,6 +171,7 @@ async function submitEditAd(id) {
   const title = document.getElementById("fTitle").value.trim();
   const description = document.getElementById("fDescription").value.trim();
   const city = selectedCity();
+  const district = selectedDistrictValue();
 
   if (!title || !description) {
     showError("عنوان و توضیحات را کامل کن.");
@@ -170,6 +179,10 @@ async function submitEditAd(id) {
   }
   if (!city) {
     showError("حداقل یکی از گزینه‌های محدوده را تیک بزن.");
+    return;
+  }
+  if (document.getElementById("fCityYerevan").checked && !district) {
+    showError("حداقل یک محله را تیک بزن.");
     return;
   }
   if (existingPhotos.length + selectedPhotos.length > 10) {
@@ -192,19 +205,16 @@ async function submitEditAd(id) {
     }
 
     btn.textContent = "در حال ذخیره...";
-    const detected = detectCategory(title + " " + description);
-    const districtEl = document.getElementById("fDistrict");
 
     await api("/ads/" + id, {
       method: "PUT",
       body: {
-        category: detected.category,
-        subcategory: detected.subcategory,
+        ...selectedCategoryFields(title, description),
         title,
         description,
         price: document.getElementById("fPrice").value || null,
         city,
-        district: districtEl ? districtEl.value.trim() : "",
+        district,
         images: imageUrls
       }
     });
