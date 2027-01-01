@@ -1,5 +1,64 @@
 let selectedPhotos = [];
 
+function categoryFieldsHtml(catId, sub) {
+  const manual = !!catId;
+  return `
+    <label>دسته‌بندی آگهی</label>
+    <div class="card" style="display:flex;flex-direction:column;gap:12px">
+      <label style="display:flex;align-items:center;gap:10px;font-size:16px">
+        <input type="radio" name="catMode" value="manual" ${manual ? "checked" : ""}
+          onchange="updateCategoryMode()" style="width:22px;height:22px">
+        خودم انتخاب می‌کنم
+      </label>
+      <label style="display:flex;align-items:center;gap:10px;font-size:16px">
+        <input type="radio" name="catMode" value="auto" ${manual ? "" : "checked"}
+          onchange="updateCategoryMode()" style="width:22px;height:22px">
+        تشخیص سیستم از روی متن آگهی
+      </label>
+      <div id="manualCatBox" style="display:${manual ? "block" : "none"}">
+        <label>دسته اصلی</label>
+        <select id="fCategory" onchange="fillSubcategories()">
+          ${state.categories.map(c =>
+            `<option value="${c.id}" ${c.id === catId ? "selected" : ""}>${c.icon} ${c.name}</option>`).join("")}
+        </select>
+        <label>زیرشاخه</label>
+        <select id="fSubcategory" data-selected="${esc(sub || "")}"></select>
+      </div>
+    </div>`;
+}
+
+function updateCategoryMode() {
+  const mode = document.querySelector('input[name="catMode"]:checked').value;
+  document.getElementById("manualCatBox").style.display =
+    mode === "manual" ? "block" : "none";
+}
+
+function fillSubcategories() {
+  const cat = state.categories.find(c =>
+    c.id === document.getElementById("fCategory").value);
+  const select = document.getElementById("fSubcategory");
+  const wanted = select.dataset.selected;
+  select.innerHTML = cat.subs.map(sub =>
+    `<option value="${esc(sub)}" ${sub === wanted ? "selected" : ""}>${esc(sub)}</option>`).join("");
+  select.dataset.selected = "";
+}
+
+function selectedCategoryFields(title, description) {
+  const mode = document.querySelector('input[name="catMode"]:checked').value;
+  if (mode === "manual") {
+    return {
+      category: document.getElementById("fCategory").value,
+      subcategory: document.getElementById("fSubcategory").value
+    };
+  }
+  const fallback = detectCategory(title + " " + description);
+  return {
+    category: "auto",
+    fallbackCategory: fallback.category,
+    fallbackSubcategory: fallback.subcategory
+  };
+}
+
 function renderNewAd() {
   if (!state.me) {
     showError("برای ثبت آگهی از داخل تلگرام وارد شو.");
@@ -26,15 +85,13 @@ function renderNewAd() {
   appEl.innerHTML = `
     <h2>ثبت آگهی جدید</h2>
 
-    <p style="font-weight:bold;color:#d97706;background:#fef3c7;padding:12px;border-radius:12px;line-height:1.9">
-      دسته‌بندی را خودمان از متن آگهی‌ات تشخیص می‌دهیم، پس عنوان و توضیحات را کامل و با جزئیات بنویس تا آگهی‌ات در دسته درست قرار بگیرد.
-    </p>
-
     <label>عنوان آگهی</label>
     <input id="fTitle" maxlength="80" placeholder="مثلاً: آیفون ۱۳ تمیز">
 
     <label>قیمت (درام) - اگر توافقی است خالی بگذار</label>
     <input id="fPrice" type="number" inputmode="numeric" placeholder="مثلاً: 150000">
+
+    ${categoryFieldsHtml("", "")}
 
     <label>محدوده آگهی (می‌توانی هر دو را تیک بزنی)</label>
     <div class="card" style="display:flex;flex-direction:column;gap:12px">
@@ -67,6 +124,7 @@ function renderNewAd() {
     ${navHtml("new")}
   `;
 
+  fillSubcategories();
   updateDistrict();
   window.scrollTo(0, 0);
 }
@@ -80,18 +138,54 @@ function selectedCity() {
   return "";
 }
 
-function updateDistrict() {
+function districtCheckboxesHtml(selected) {
+  const all = state.districts[0];
+  const rest = state.districts.slice(1);
+  const allChecked = !selected || selected.includes(all) ||
+    rest.every(d => selected.includes(d));
+  const item = (name, checked, onchange) => `
+    <label style="display:flex;align-items:center;gap:10px;font-size:16px">
+      <input type="checkbox" class="districtCheck" value="${esc(name)}"
+        ${checked ? "checked" : ""} onchange="${onchange}"
+        style="width:22px;height:22px">
+      ${esc(name)}
+    </label>`;
+  return `
+    <label>محله‌های ایروان (می‌توانی چند تا را تیک بزنی)</label>
+    <div class="card" style="display:flex;flex-direction:column;gap:12px">
+      ${item(all, allChecked, "toggleAllDistricts(this)")}
+      ${rest.map(d => item(d, allChecked || selected.includes(d), "syncDistrictAll()")).join("")}
+    </div>`;
+}
+
+function toggleAllDistricts(el) {
+  document.querySelectorAll(".districtCheck").forEach(c => c.checked = el.checked);
+}
+
+function syncDistrictAll() {
+  const checks = [...document.querySelectorAll(".districtCheck")];
+  const allBox = checks[0];
+  const rest = checks.slice(1);
+  allBox.checked = rest.every(c => c.checked);
+}
+
+function selectedDistrictValue() {
+  const checks = [...document.querySelectorAll(".districtCheck")];
+  if (!checks.length) {
+    const input = document.getElementById("fDistrict");
+    return input ? input.value.trim() : "";
+  }
+  if (checks[0].checked) return checks[0].value;
+  return checks.slice(1).filter(c => c.checked).map(c => c.value).join("، ");
+}
+
+function updateDistrict(selected) {
   const box = document.getElementById("districtBox");
   const yerevan = document.getElementById("fCityYerevan").checked;
   const other = document.getElementById("fCityOther").checked;
 
   if (yerevan) {
-    box.innerHTML = `
-      <label>محله ایروان</label>
-      <select id="fDistrict">
-        ${state.districts.map(d =>
-          `<option value="${esc(d)}">${esc(d)}</option>`).join("")}
-      </select>`;
+    box.innerHTML = districtCheckboxesHtml(selected || null);
   } else if (other) {
     box.innerHTML = `
       <label>اسم شهرت را بنویس</label>
@@ -147,6 +241,7 @@ function fileToDataUrl(file) {
 function detectCategory(text) {
   const t = text.toLowerCase();
   const rules = [
+    ["services", "تعمیرات", ["تعمیر", "تعمیرات"]],
     ["real-estate", "هم‌خانه", ["هم‌خانه", "همخانه", "هم‌اتاق"]],
     ["real-estate", "اجاره آپارتمان", ["اجاره آپارتمان", "آپارتمان اجاره", "اجاره واحد"]],
     ["real-estate", "فروش آپارتمان", ["فروش آپارتمان", "آپارتمان فروشی"]],
@@ -175,99 +270,9 @@ function detectCategory(text) {
     ["personal", "کودک و نوزاد", ["کالسکه", "نوزاد", "بچه‌گانه"]],
     ["services", "حمل‌ونقل و اسباب‌کشی", ["اسباب‌کشی", "حمل بار", "باربری", "وانت"]],
     ["services", "نظافت", ["نظافت", "تمیزکاری", "خانه‌تکانی"]],
-    ["services", "تعمیرات", ["تعمیر", "تعمیرات"]],
     ["services", "آموزش", ["آموزش", "تدریس", "کلاس زبان", "معلم"]],
     ["services", "ترجمه", ["ترجمه", "مترجم"]],
     ["services", "آرایشگری", ["آرایشگر", "آرایشگری", "کوتاهی مو"]],
     ["jobs", "کاریابی", ["کاریابی", "دفتر کاریابی", "مؤسسه کاریابی"]],
     ["jobs", "کارفرما", ["استخدام", "نیروی کار", "کارمند می‌خواهیم", "کارفرما"]],
-    ["jobs", "کارجو", ["کارجو", "دنبال کار", "جویای کار"]], ["fun", "حیوانات", ["سگ", "گربه", "پرنده", "ماهی"]],
-    ["fun", "کتاب و مجله", ["کتاب", "مجله"]],
-    ["fun", "موسیقی", ["گیتار", "پیانو", "ویولن", "ساز"]],
-    ["fun", "ورزشی", ["دمبل", "تردمیل", "وزنه", "توپ"]],
-    ["business", "ابزار", ["دریل", "ابزار", "اره", "جوشکاری"]],
-    ["business", "تجهیزات صنعتی", ["صنعتی", "دستگاه تولید"]],
-    ["business", "عمده‌فروشی", ["عمده"]]
-  ];
-
-  for (const [category, subcategory, words] of rules) {
-    if (words.some(w => t.includes(w))) return { category, subcategory };
-  }
-  return { category: "other", subcategory: "سایر موارد" };
-}
-
-async function submitAd() {
-  const btn = document.getElementById("submitBtn");
-  const title = document.getElementById("fTitle").value.trim();
-  const description = document.getElementById("fDescription").value.trim();
-  const city = selectedCity();
-
-  if (!title || !description) {
-    showError("عنوان و توضیحات را کامل کن.");
-    return;
-  }
-  if (!city) {
-    showError("حداقل یکی از گزینه‌های محدوده را تیک بزن.");
-    return;
-  }
-
-  btn.disabled = true;
-
-  const imageUrls = [];
-  try {
-    for (let i = 0; i < selectedPhotos.length; i++) {
-      btn.textContent = "در حال آپلود عکس " + (i + 1) + " از " + selectedPhotos.length + "...";
-      const dataUrl = await fileToDataUrl(selectedPhotos[i]);
-      const uploaded = await api("/upload-photo", {
-        method: "POST",
-        body: { image: dataUrl }
-      });
-      imageUrls.push(uploaded.url);
-    }
-  } catch (e) {
-    showError("آپلود عکس انجام نشد. دوباره تلاش کن.");
-    btn.disabled = false;
-    btn.textContent = "ثبت آگهی";
-    return;
-  }
-
-  btn.textContent = "در حال ثبت...";
-  const detected = detectCategory(title + " " + description);
-  const districtEl = document.getElementById("fDistrict");
-
-  const body = {
-    category: detected.category,
-    subcategory: detected.subcategory,
-    title,
-    description,
-    price: document.getElementById("fPrice").value || null,
-    city,
-    district: districtEl ? districtEl.value.trim() : "",
-    images: imageUrls
-  };
-
-  try {
-    await api("/ads", { method: "POST", body });
-    selectedPhotos = [];
-    showError("آگهی‌ات ثبت شد و بعد از تأیید مدیر منتشر می‌شود ✅");
-    renderProfile();
-  } catch (e) {
-    if (e.error === "not_member") {
-      showError("اول عضو کانال شو.");
-      await refreshMe();
-    } else {
-      showError("ثبت آگهی انجام نشد. دوباره تلاش کن.");
-    }
-    btn.disabled = false;
-    btn.textContent = "ثبت آگهی";
-  }
-}
-
-async function refreshMe() {
-  try {
-    state.me = await api("/me");
-  } catch (e) {
-    state.me = null;
-  }
-  renderNewAd();
-}
+    ["jobs", "کارجو", ["کارجو", "دنبال کار", "
