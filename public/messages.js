@@ -21,7 +21,7 @@ async function renderMessages() {
       if (msgs.length === lastCount) return;
       lastCount = msgs.length;
       list.innerHTML = msgs.map(m => `
-        <div style="align-self:${m.from_admin ? "flex-start" : "flex-end"};background:${m.from_admin ? "#eee" : "#dbeafe"};padding:10px 14px;border-radius:16px;max-width:80%">
+        <div style="align-self:${m.sender === "admin" ? "flex-start" : "flex-end"};background:${m.sender === "admin" ? "#eee" : "#dbeafe"};padding:10px 14px;border-radius:16px;max-width:80%">
           ${esc(m.body)}
         </div>`).join("");
       window.scrollTo(0, document.body.scrollHeight);
