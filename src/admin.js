@@ -22,7 +22,7 @@ router.get("/admin/pending", auth, onlyAdmin, async (req, res) => {
 
 router.post("/admin/ads/:id/approve", auth, onlyAdmin, async (req, res) => {
   const { rows } = await pool.query(
-    `UPDATE ads SET status='active',
+    `UPDATE ads SET status='active', reject_reason=NULL,
        expires_at = NOW() + INTERVAL '30 days'
      WHERE id=$1 RETURNING user_id, title`,
     [req.params.id]
@@ -36,16 +36,20 @@ router.post("/admin/ads/:id/approve", auth, onlyAdmin, async (req, res) => {
 });
 
 router.post("/admin/ads/:id/reject", auth, onlyAdmin, async (req, res) => {
+  const reason = String(req.body.reason || "").trim();
+  if (!reason) return res.status(400).json({ error: "reason_required" });
+
   const { rows } = await pool.query(
-    `UPDATE ads SET status='rejected'
+    `UPDATE ads SET status='rejected', reject_reason=$2
      WHERE id=$1 RETURNING user_id, title`,
-    [req.params.id]
+    [req.params.id, reason.slice(0, 500)]
   );
   if (!rows[0]) return res.status(404).json({ error: "not_found" });
 
   await sendTelegram(rows[0].user_id,
     "❌ آگهی‌ات تأیید نشد:\n<b>" + escapeHtml(rows[0].title) + "</b>" +
-    "\nاگر سؤالی داری از بخش «پیام به مدیر» بپرس.");
+    "\n\nدلیل رد: " + escapeHtml(reason) +
+    "\n\nاز بخش «من» آگهی را ویرایش کن و دوباره بفرست.");
 
   res.json({ ok: true });
 });
