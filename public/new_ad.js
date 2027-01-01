@@ -1,3 +1,5 @@
+let selectedPhotos = [];
+
 function renderNewAd() {
   if (!state.me) {
     showError("برای ثبت آگهی از داخل تلگرام وارد شو.");
@@ -18,6 +20,8 @@ function renderNewAd() {
     `;
     return;
   }
+
+  selectedPhotos = [];
 
   const cityOptions = state.cities.map(city =>
     `<option value="${esc(city)}">${esc(city)}</option>`).join("");
@@ -40,6 +44,10 @@ function renderNewAd() {
 
     <div id="districtBox"></div>
 
+    <label>عکس‌ها (حداکثر ۱۰ عکس، هر کدام حداکثر ۵ مگابایت)</label>
+    <input id="fPhotos" type="file" accept="image/*" multiple onchange="handlePhotos(event)">
+    <div id="photoPreview" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"></div>
+
     <label>توضیحات</label>
     <textarea id="fDescription" rows="6" maxlength="2000"
       placeholder="وضعیت کالا، دلیل فروش، شرایط تحویل..."></textarea>
@@ -52,6 +60,49 @@ function renderNewAd() {
 
   updateDistrict();
   window.scrollTo(0, 0);
+}
+
+function handlePhotos(event) {
+  const files = [...event.target.files];
+  for (const file of files) {
+    if (selectedPhotos.length >= 10) {
+      showError("حداکثر ۱۰ عکس می‌توانی انتخاب کنی.");
+      break;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showError("عکس «" + file.name + "» بیشتر از ۵ مگابایت است.");
+      continue;
+    }
+    selectedPhotos.push(file);
+  }
+  event.target.value = "";
+  renderPhotoPreview();
+}
+
+function removePhoto(index) {
+  selectedPhotos.splice(index, 1);
+  renderPhotoPreview();
+}
+
+function renderPhotoPreview() {
+  document.getElementById("photoPreview").innerHTML =
+    selectedPhotos.map((file, i) => `
+      <div style="position:relative">
+        <img src="${URL.createObjectURL(file)}"
+             style="width:72px;height:72px;object-fit:cover;border-radius:10px">
+        <button type="button" onclick="removePhoto(${i})"
+          style="position:absolute;top:-6px;left:-6px;width:24px;height:24px;
+                 border-radius:50%;padding:0;background:#dc2626;color:#fff">×</button>
+      </div>`).join("");
+}
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
 }
 
 function detectCategory(text) {
@@ -135,8 +186,26 @@ async function submitAd() {
   }
 
   btn.disabled = true;
-  btn.textContent = "در حال ثبت...";
 
+  const imageUrls = [];
+  try {
+    for (let i = 0; i < selectedPhotos.length; i++) {
+      btn.textContent = "در حال آپلود عکس " + (i + 1) + " از " + selectedPhotos.length + "...";
+      const dataUrl = await fileToDataUrl(selectedPhotos[i]);
+      const uploaded = await api("/upload-photo", {
+        method: "POST",
+        body: { image: dataUrl }
+      });
+      imageUrls.push(uploaded.url);
+    }
+  } catch (e) {
+    showError("آپلود عکس انجام نشد. دوباره تلاش کن.");
+    btn.disabled = false;
+    btn.textContent = "ثبت آگهی";
+    return;
+  }
+
+  btn.textContent = "در حال ثبت...";
   const detected = detectCategory(title + " " + description);
 
   const body = {
@@ -147,11 +216,12 @@ async function submitAd() {
     price: document.getElementById("fPrice").value || null,
     city: document.getElementById("fCity").value,
     district: document.getElementById("fDistrict").value.trim(),
-    images: []
+    images: imageUrls
   };
 
   try {
     await api("/ads", { method: "POST", body });
+    selectedPhotos = [];
     showError("آگهی‌ات ثبت شد و بعد از تأیید مدیر منتشر می‌شود ✅");
     renderProfile();
   } catch (e) {
