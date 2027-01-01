@@ -11,7 +11,7 @@ router.get("/categories", (req, res) => {
 });
 
 router.get("/ads", async (req, res) => {
-  const { q, category, subcategory, city } = req.query;
+  const { q, category, subcategory, city, cities, districts } = req.query;
   const conditions = ["status='active'", "expires_at > NOW()"];
   const values = [];
 
@@ -23,10 +23,22 @@ router.get("/ads", async (req, res) => {
     values.push(subcategory);
     conditions.push("subcategory=$" + values.length);
   }
-  if (city) {
-    values.push(city);
-    conditions.push("(city=$" + values.length + " OR city='کل ارمنستان')");
+
+  const cityList = cities ? cities.split(",").filter(Boolean)
+    : city ? [city] : [];
+  if (cityList.length && cityList.length < CITIES.length) {
+    values.push(cityList);
+    conditions.push("(city = ANY($" + values.length + ") OR city='کل ارمنستان')");
   }
+
+  const districtList = districts ? districts.split(",").filter(Boolean) : [];
+  const realDistricts = districtList.filter(d => d !== "همه محله‌های ایروان");
+  if (realDistricts.length && realDistricts.length < YEREVAN_DISTRICTS.length - 1) {
+    values.push(realDistricts.map(d => "%" + d + "%"));
+    conditions.push("(district ILIKE ANY($" + values.length + ")" +
+      " OR district ILIKE '%همه محله‌های ایروان%')");
+  }
+
   if (q) {
     values.push("%" + q + "%");
     conditions.push("(title ILIKE $" + values.length +
@@ -56,9 +68,68 @@ router.get("/ads/:id", async (req, res) => {
   res.json({ ad: rows[0] });
 });
 
+async function classifyWithAI(title, description) {
+  if (!process.env.GEMINI_API_KEY) return null;
+
+  const list = CATEGORIES.map(c =>
+    c.id + " (" + c.name + "): " + c.subs.join("، ")).join("\n");
+
+  const prompt =
+    "تو دسته‌بندی‌کننده آگهی‌های یک سایت ایرانی در ارمنستان هستی.\n" +
+    "از فهرست زیر دقیقاً یک دسته و یک زیرشاخه از همان دسته انتخاب کن.\n" +
+    "به قصد اصلی آگهی توجه کن: مثلاً «تعمیرات موبایل» خدمات است نه کالای دیجیتال، " +
+    "و «فروش موبایل» کالای دیجیتال است.\n\n" +
+    list +
+    "\n\nعنوان: " + title +
+    "\nتوضیحات: " + description +
+    '\n\nفقط JSON برگردان، بدون هیچ متن اضافه: {"category":"...","subcategory":"..."}';
+
+  try {
+    const res = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" +
+        process.env.GEMINI_API_KEY,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0, responseMimeType: "application/json" }
+        })
+      }
+    );
+    if (!res.ok) return null;
+
+    const data = await res.json();
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    const parsed = JSON.parse(text);
+    const cat = CATEGORIES.find(c => c.id === parsed.category);
+    if (!cat || !cat.subs.includes(parsed.subcategory)) return null;
+    return { category: cat.id, subcategory: parsed.subcategory };
+  } catch (e) {
+    return null;
+  }
+}
+
+async function resolveCategory(body) {
+  if (body.category && body.category !== "auto") {
+    const cat = CATEGORIES.find(c => c.id === body.category);
+    if (cat && cat.subs.includes(body.subcategory)) {
+      return { category: cat.id, subcategory: body.subcategory };
+    }
+    return null;
+  }
+  const ai = await classifyWithAI(body.title, body.description);
+  if (ai) return ai;
+  const fb = CATEGORIES.find(c => c.id === body.fallbackCategory);
+  if (fb && fb.subs.includes(body.fallbackSubcategory)) {
+    return { category: fb.id, subcategory: body.fallbackSubcategory };
+  }
+  return { category: "other", subcategory: "سایر موارد" };
+}
+
 function validateAd(body) {
-  const { category, title, description, city } = body;
-  if (!category || !title || !description || !city) return "missing_fields";
+  const { title, description, city } = body;
+  if (!title || !description || !city) return "missing_fields";
   if (title.length > 80 || description.length > 2000) return "too_long";
   if (!CITIES.includes(city) && city !== "کل ارمنستان") return "bad_city";
   return null;
@@ -77,13 +148,16 @@ router.post("/ads", auth, async (req, res) => {
   const error = validateAd(req.body);
   if (error) return res.status(400).json({ error });
 
-  const { category, subcategory, title, description, price, city, district, images } = req.body;
+  const resolved = await resolveCategory(req.body);
+  if (!resolved) return res.status(400).json({ error: "bad_category" });
+
+  const { title, description, price, city, district, images } = req.body;
 
   const { rows } = await pool.query(
     `INSERT INTO ads (user_id, category, subcategory, title, description,
                       price, city, district, images)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-    [req.user.id, category, subcategory || null, title.trim(),
+    [req.user.id, resolved.category, resolved.subcategory, title.trim(),
      description.trim(), price || null, city, district || null, cleanImages(images)]
   );
 
@@ -91,6 +165,7 @@ router.post("/ads", auth, async (req, res) => {
     "🆕 آگهی جدید برای بررسی\n\n" +
     "<b>" + escapeHtml(title) + "</b>\n" +
     escapeHtml(city) + (district ? " - " + escapeHtml(district) : "") + "\n" +
+    "دسته: " + escapeHtml(resolved.subcategory) + "\n" +
     "از: " + escapeHtml(req.user.first_name || "") +
     (req.user.username ? " @" + escapeHtml(req.user.username) : "") +
     "\n\nبرای تأیید وارد پنل مدیریت برنامه شو."
@@ -109,14 +184,17 @@ router.put("/ads/:id", auth, async (req, res) => {
   const error = validateAd(req.body);
   if (error) return res.status(400).json({ error });
 
-  const { category, subcategory, title, description, price, city, district, images } = req.body;
+  const resolved = await resolveCategory(req.body);
+  if (!resolved) return res.status(400).json({ error: "bad_category" });
+
+  const { title, description, price, city, district, images } = req.body;
 
   await pool.query(
     `UPDATE ads SET category=$2, subcategory=$3, title=$4, description=$5,
        price=$6, city=$7, district=$8, images=$9,
        status='pending', reject_reason=NULL
      WHERE id=$1`,
-    [req.params.id, category, subcategory || null, title.trim(),
+    [req.params.id, resolved.category, resolved.subcategory, title.trim(),
      description.trim(), price || null, city, district || null, cleanImages(images)]
   );
 
@@ -124,6 +202,7 @@ router.put("/ads/:id", auth, async (req, res) => {
     "✏️ آگهی ویرایش شد و منتظر بررسی است\n\n" +
     "<b>" + escapeHtml(title) + "</b>\n" +
     escapeHtml(city) + (district ? " - " + escapeHtml(district) : "") +
+    "\nدسته: " + escapeHtml(resolved.subcategory) +
     "\n\nبرای تأیید وارد پنل مدیریت برنامه شو."
   );
 
