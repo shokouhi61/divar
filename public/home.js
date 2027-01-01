@@ -42,12 +42,27 @@ async function renderHome() {
     const data = await api("/ads?" + params.toString());
     state.ads = data.ads;
 
+    const visibleAds = state.filterSubcategory
+      ? state.ads.filter(ad => ad.subcategory === state.filterSubcategory)
+      : state.ads;
+
     const chips = [`<button class="chip ${!state.filterCategory ? "active" : ""}"
         onclick="setCategory('')">همه</button>`]
       .concat(state.categories.map(c =>
         `<button class="chip ${state.filterCategory === c.id ? "active" : ""}"
           onclick="setCategory('${c.id}')">${c.icon} ${c.name}</button>`))
       .join("");
+
+    const selectedCat = state.categories.find(c => c.id === state.filterCategory);
+    const subChips = selectedCat
+      ? `<div class="chips" style="margin-top:-4px">
+          <button class="chip ${!state.filterSubcategory ? "active" : ""}"
+            onclick="setSubcategory('')">همه زیرشاخه‌ها</button>
+          ${selectedCat.subs.map(sub =>
+            `<button class="chip ${state.filterSubcategory === sub ? "active" : ""}"
+              onclick="setSubcategory('${esc(sub)}')">${esc(sub)}</button>`).join("")}
+        </div>`
+      : "";
 
     const cityOptions = [`<option value="">کل ارمنستان (همه شهرها)</option>`]
       .concat(state.cities.map(city =>
@@ -74,9 +89,10 @@ async function renderHome() {
       <select onchange="setCity(this.value)">${cityOptions}</select>
 
       <div class="chips">${chips}</div>
+      ${subChips}
 
-      ${state.ads.length
-        ? state.ads.map(adCard).join("")
+      ${visibleAds.length
+        ? visibleAds.map(adCard).join("")
         : `<div class="card center">
              <p>هنوز آگهی‌ای اینجا نیست.</p>
              <p class="hint">اولین آگهی را تو ثبت کن.</p>
@@ -99,6 +115,12 @@ async function renderHome() {
 
 function setCategory(id) {
   state.filterCategory = id;
+  state.filterSubcategory = "";
+  renderHome();
+}
+
+function setSubcategory(sub) {
+  state.filterSubcategory = sub;
   renderHome();
 }
 
