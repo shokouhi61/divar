@@ -12,9 +12,27 @@ async function renderAdmin() {
         ${(pending.ads || []).map(a => `
           <div class="card">
             <b>${esc(a.title)}</b>
-            <p>${esc(a.description || "")}</p>
-            <button onclick="adminApprove(${a.id})">تأیید</button>
-            <button onclick="adminReject(${a.id})">رد</button>
+            <p class="hint">
+              ${esc(a.first_name || "کاربر")}${a.username ? " @" + esc(a.username) : ""}
+              · ${esc(a.city || "")}${a.district ? "، " + esc(a.district) : ""}
+              ${a.subcategory ? " · " + esc(a.subcategory) : ""}
+            </p>
+            <div class="ad-price">${formatPrice(a.price)}</div>
+            <p style="white-space:pre-wrap;line-height:1.9">${esc(a.description || "")}</p>
+            ${a.images && a.images.length
+              ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+                   ${a.images.map(src =>
+                     `<img src="${esc(src)}" style="width:72px;height:72px;object-fit:cover;border-radius:10px">`).join("")}
+                 </div>`
+              : ""}
+            <label>دلیل رد (اگر رد می‌کنی حتماً بنویس)</label>
+            <textarea id="rejectReason-${a.id}" rows="2" maxlength="500"
+              placeholder="مثلاً: قیمت را مشخص کن / عکس واضح‌تر بگذار / توضیحات کامل نیست"></textarea>
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button style="flex:1" onclick="adminApprove(${a.id})">✅ تأیید</button>
+              <button class="secondary" style="flex:1;background:#fee2e2;color:#991b1b"
+                onclick="adminReject(${a.id})">❌ رد با دلیل</button>
+            </div>
           </div>`).join("") || "<p>آگهی در انتظاری نیست.</p>"}
         <h3>گفتگوها</h3>
         ${(convs.conversations || []).map(c => `
@@ -30,13 +48,29 @@ async function renderAdmin() {
 }
 
 async function adminApprove(id) {
-  await api("/admin/ads/" + id + "/approve", { method: "POST" });
-  renderAdmin();
+  try {
+    await api("/admin/ads/" + id + "/approve", { method: "POST" });
+    renderAdmin();
+  } catch (e) {
+    showError("تأیید انجام نشد.");
+  }
 }
 
 async function adminReject(id) {
-  await api("/admin/ads/" + id + "/reject", { method: "POST" });
-  renderAdmin();
+  const reason = document.getElementById("rejectReason-" + id).value.trim();
+  if (!reason) {
+    showError("اول دلیل رد را بنویس تا کاربر بداند چه چیزی را اصلاح کند.");
+    return;
+  }
+  try {
+    await api("/admin/ads/" + id + "/reject", {
+      method: "POST",
+      body: { reason }
+    });
+    renderAdmin();
+  } catch (e) {
+    showError("رد کردن انجام نشد.");
+  }
 }
 
 async function renderAdminChat(userId) {
