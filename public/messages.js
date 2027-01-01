@@ -39,3 +39,14 @@ async function renderMessages(el) {
   load();
   window.__msgTimer = setInterval(load, 2000);
 }
+setInterval(() => {
+  document.querySelectorAll('button, a, div').forEach(el => {
+    if (el.children.length === 0 && el.textContent.trim() === 'پیام به مدیر' && !el.dataset.bound) {
+      el.dataset.bound = '1';
+      el.style.cursor = 'pointer';
+      let target = el;
+      for (let i = 0; i < 3 && target.parentElement; i++) target = target.parentElement;
+      target.onclick = () => renderMessages(document.getElementById('app'));
+    }
+  });
+}, 500);
