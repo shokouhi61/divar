@@ -49,7 +49,7 @@ async function renderHome() {
           onclick="setCategory('${c.id}')">${c.icon} ${c.name}</button>`))
       .join("");
 
-    const cityOptions = [`<option value="">همه شهرها</option>`]
+    const cityOptions = [`<option value="">کل ارمنستان (همه شهرها)</option>`]
       .concat(state.cities.map(city =>
         `<option value="${esc(city)}" ${state.filterCity === city ? "selected" : ""}>${esc(city)}</option>`))
       .join("");
@@ -59,6 +59,11 @@ async function renderHome() {
         <h1>دیوار</h1>
         <span class="subtitle">ایرانیان ارمنستان</span>
       </header>
+
+      <button class="full" onclick="renderSuggestion()"
+        style="background:#fef3c7;color:#92400e;font-weight:bold;margin-bottom:12px">
+        💡 پیشنهاد بهبود برنامه
+      </button>
 
       <div class="search-row">
         <input id="searchInput" placeholder="جستجو در آگهی‌ها..."
