@@ -28,14 +28,23 @@ async function renderMessages() {
     } catch (e) {}
   }
 
-  document.getElementById("msgSend").onclick = async () => {
+  async function send() {
     const body = input.value.trim();
     if (!body) return;
-    input.value = "";
-    await api("/messages", { method: "POST", body: JSON.stringify({ body }) });
-    lastCount = -1;
-    load();
-  };
+    try {
+      await api("/messages", { method: "POST", body: { body } });
+      input.value = "";
+      lastCount = -1;
+      load();
+    } catch (e) {
+      showError("پیام ارسال نشد. دوباره تلاش کن.");
+    }
+  }
+
+  document.getElementById("msgSend").onclick = send;
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") send();
+  });
 
   load();
   window.__msgTimer = setInterval(load, 2000);
