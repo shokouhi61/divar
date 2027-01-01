@@ -29,6 +29,7 @@ async function initDb() {
       district TEXT,
       images TEXT[] DEFAULT '{}',
       status TEXT DEFAULT 'pending',
+      reject_reason TEXT,
       views INTEGER DEFAULT 0,
       created_at TIMESTAMPTZ DEFAULT NOW(),
       expires_at TIMESTAMPTZ DEFAULT NOW() + INTERVAL '30 days'
@@ -50,6 +51,8 @@ async function initDb() {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       PRIMARY KEY (user_id, ad_id)
     );
+
+    ALTER TABLE ads ADD COLUMN IF NOT EXISTS reject_reason TEXT;
   `);
 
   console.log("Database ready");
