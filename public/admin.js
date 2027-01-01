@@ -1,99 +1,78 @@
-async function renderAdmin() {
-  loading();
-  try {
-    const stats = await api("/admin/stats");
-    const pending = await api("/admin/pending");
-    const convs = await api("/admin/conversations");
+async function renderAdmin(el) {
+  clearInterval(window.__msgTimer);
+  el.innerHTML = '<h2>پنل مدیریت</h2><div id="adminBox">در حال بارگذاری...</div>';
+  const box = el.querySelector('#adminBox');
 
-    const pendingHtml = pending.ads.length
-      ? pending.ads.map(ad => `
-          <div class="card">
-            <div class="ad-title">${esc(ad.title)}</div>
-            <div class="ad-price">${formatPrice(ad.price)}</div>
-            <p class="hint">
-              ${categoryName(ad.category)} · ${esc(ad.city)}
-              ${ad.district ? "، " + esc(ad.district) : ""}
-              <br>از: ${esc(ad.first_name || "")}
-              ${ad.username ? "@" + esc(ad.username) : ""}
-            </p>
-            <p class="desc">${esc(ad.description)}</p>
-            <div class="row">
-              <button onclick="approveAd(${ad.id})">✅ تأیید</button>
-              <button class="danger" onclick="rejectAd(${ad.id})">❌ رد</button>
-            </div>
-          </div>`).join("")
-      : `<div class="card center"><p>آگهی در انتظار تأیید نداری 🎉</p></div>`;
+  const [pending, convs] = await Promise.all([
+    api('/admin/ads/pending').catch(() => ({ ads: [] })),
+    api('/admin/conversations').catch(() => ({ conversations: [] }))
+  ]);
 
-    const convHtml = convs.conversations.length
-      ? convs.conversations.map(c => `
-          <div class="card" onclick="openConversation(${c.user_id}, '${esc(c.first_name || "")}')">
-            <b>${esc(c.first_name || "کاربر")}</b>
-            ${c.username ? `<span class="hint">@${esc(c.username)}</span>` : ""}
-            <p class="hint">${esc(c.body.slice(0, 80))}</p>
-            <p class="hint">${timeAgo(c.created_at)}</p>
-          </div>`).join("")
-      : `<div class="card center"><p>هنوز پیامی نیامده.</p></div>`;
+  box.innerHTML = `
+    <h3>آگهی‌های در انتظار</h3>
+    ${(pending.ads || []).map(a => `
+      <div class="card">
+        <b>${escapeHtml(a.title)}</b>
+        <p>${escapeHtml(a.description || '')}</p>
+        <button class="btn" onclick="adminApprove(${a.id})">تأیید</button>
+        <button class="btn" onclick="adminReject(${a.id})">رد</button>
+      </div>`).join('') || '<p>آگهی در انتظاری نیست.</p>'}
+    <h3>گفتگوها</h3>
+    ${(convs.conversations || []).map(c => `
+      <div class="card" onclick="renderAdminChat(document.getElementById('app'), ${c.user_id})" style="cursor:pointer">
+        <b>${escapeHtml(c.first_name || 'کاربر')}</b>
+        <p>${escapeHtml(c.last_body || '')}</p>
+      </div>`).join('') || '<p>گفتگویی نیست.</p>'}`;
+}
 
-    appEl.innerHTML = `
-      <button class="back" onclick="renderProfile()">→ بازگشت</button>
-      <h2>🛠️ پنل مدیریت</h2>
+async function adminApprove(id) {
+  await api('/admin/ads/' + id + '/approve', { method: 'POST' });
+  renderAdmin(document.getElementById('app'));
+}
 
-      <div class="stats">
-        <div class="stat"><b>${stats.users.toLocaleString("fa-IR")}</b><small>کاربر</small></div>
-        <div class="stat"><b>${stats.activeAds.toLocaleString("fa-IR")}</b><small>آگهی فعال</small></div>
-        <div class="stat"><b>${stats.pendingAds.toLocaleString("fa-IR")}</b><small>در انتظار</small></div>
-        <div class="stat"><b>${stats.userMessages.toLocaleString("fa-IR")}</b><small>پیام</small></div>
-      </div>
+async function adminReject(id) {
+  await api('/admin/ads/' + id + '/reject', { method: 'POST' });
+  renderAdmin(document.getElementById('app'));
+}
 
-      <h3>آگهی‌های در انتظار تأیید</h3>
-      ${pendingHtml}
+async function renderAdminChat(el, userId) {
+  clearInterval(window.__msgTimer);
+  el.innerHTML = `
+    <button class="btn" onclick="renderAdmin(document.getElementById('app'))">بازگشت</button>
+    <h2>گفتگو با کاربر</h2>
+    <div id="msgList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
+    <div style="display:flex;gap:8px">
+      <input id="msgInput" placeholder="پاسخت را بنویس..." style="flex:1;padding:12px;border-radius:12px;border:1px solid #ccc">
+      <button id="msgSend" class="btn">ارسال</button>
+    </div>`;
 
-      <h3>گفتگو با کاربران</h3>
-      ${convHtml}
+  const list = el.querySelector('#msgList');
+  const input = el.querySelector('#msgInput');
+  let lastCount = -1;
 
-      ${navHtml("me")}
-    `;
-  } catch (e) {
-    showError("دسترسی مدیریت نداری.");
-    renderHome();
+  async function load() {
+    try {
+      const data = await api('/admin/conversations/' + userId);
+      const msgs = data.messages || [];
+      if (msgs.length === lastCount) return;
+      lastCount = msgs.length;
+      list.innerHTML = msgs.map(m => `
+        <div style="align-self:${m.from_admin ? 'flex-end' : 'flex-start'};background:${m.from_admin ? '#dbeafe' : '#eee'};padding:10px 14px;border-radius:16px;max-width:80%">
+          ${escapeHtml(m.body)}
+        </div>`).join('');
+      window.scrollTo(0, document.body.scrollHeight);
+    } catch (e) {}
   }
-}
 
-async function approveAd(id) {
-  await api("/admin/ads/" + id + "/approve", { method: "POST" });
-  renderAdmin();
-}
+  el.querySelector('#msgSend').onclick = async () => {
+    const body = input.value.trim();
+    if (!body) return;
+    input.value = '';
+    await api('/admin/conversations/' + userId, { method: 'POST', body: JSON.stringify({ body }) });
+    lastCount = -1;
+    load();
+  };
 
-async function rejectAd(id) {
-  await api("/admin/ads/" + id + "/reject", { method: "POST" });
-  renderAdmin();
-}
-
-async function openConversation(userId, name) {
-  loading();
-  const data = await api("/admin/conversations/" + userId);
-
-  const bubbles = data.messages.map(m => `
-    <div class="bubble ${m.sender === "admin" ? "mine" : "theirs"}">
-      <div>${esc(m.body)}</div>
-      <small>${timeAgo(m.created_at)}</small>
-    </div>`).join("");
-
-  appEl.innerHTML = `
-    <button class="back" onclick="renderAdmin()">→ بازگشت</button>
-    <h2>✉️ ${esc(name)}</h2>
-    <div>${bubbles}</div>
-    <textarea id="replyInput" rows="3" maxlength="1000"
-      placeholder="جوابت را بنویس..."></textarea>
-    <button class="full" onclick="sendReply(${userId}, '${esc(name)}')">ارسال جواب</button>
-    ${navHtml("me")}
-  `;
-  window.scrollTo(0, document.body.scrollHeight);
-}
-
-async function sendReply(userId, name) {
-  const body = document.getElementById("replyInput").value.trim();
-  if (!body) return;
-  await api("/admin/reply/" + userId, { method: "POST", body: { body } });
-  openConversation(userId, name);
+  load();
+  window.__msgTimer = setInterval(load, 2000);
 }
