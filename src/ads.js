@@ -21,7 +21,7 @@ router.get("/ads", async (req, res) => {
   }
   if (city) {
     values.push(city);
-    conditions.push("city=$" + values.length);
+    conditions.push("(city=$" + values.length + " OR city='کل ارمنستان')");
   }
   if (q) {
     values.push("%" + q + "%");
@@ -64,7 +64,7 @@ router.post("/ads", auth, async (req, res) => {
   if (title.length > 80 || description.length > 2000) {
     return res.status(400).json({ error: "too_long" });
   }
-  if (!CITIES.includes(city)) {
+  if (!CITIES.includes(city) && city !== "کل ارمنستان") {
     return res.status(400).json({ error: "bad_city" });
   }
 
@@ -134,6 +134,7 @@ router.get("/favorites", auth, async (req, res) => {
   );
   res.json({ ads: rows });
 });
+
 router.post("/upload-photo", auth, async (req, res) => {
   const member = req.isAdmin || await checkMembership(req.user.id);
   if (!member) return res.status(403).json({ error: "not_member" });
