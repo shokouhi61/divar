@@ -11,13 +11,17 @@ router.get("/categories", (req, res) => {
 });
 
 router.get("/ads", async (req, res) => {
-  const { q, category, city } = req.query;
+  const { q, category, subcategory, city } = req.query;
   const conditions = ["status='active'", "expires_at > NOW()"];
   const values = [];
 
   if (category) {
     values.push(category);
     conditions.push("category=$" + values.length);
+  }
+  if (subcategory) {
+    values.push(subcategory);
+    conditions.push("subcategory=$" + values.length);
   }
   if (city) {
     values.push(city);
@@ -52,32 +56,35 @@ router.get("/ads/:id", async (req, res) => {
   res.json({ ad: rows[0] });
 });
 
+function validateAd(body) {
+  const { category, title, description, city } = body;
+  if (!category || !title || !description || !city) return "missing_fields";
+  if (title.length > 80 || description.length > 2000) return "too_long";
+  if (!CITIES.includes(city) && city !== "کل ارمنستان") return "bad_city";
+  return null;
+}
+
+function cleanImages(images) {
+  return Array.isArray(images)
+    ? images.filter(u => typeof u === "string" && u.startsWith("/api/photo/")).slice(0, 10)
+    : [];
+}
+
 router.post("/ads", auth, async (req, res) => {
   const member = req.isAdmin || await checkMembership(req.user.id);
   if (!member) return res.status(403).json({ error: "not_member" });
 
+  const error = validateAd(req.body);
+  if (error) return res.status(400).json({ error });
+
   const { category, subcategory, title, description, price, city, district, images } = req.body;
-
-  if (!category || !title || !description || !city) {
-    return res.status(400).json({ error: "missing_fields" });
-  }
-  if (title.length > 80 || description.length > 2000) {
-    return res.status(400).json({ error: "too_long" });
-  }
-  if (!CITIES.includes(city) && city !== "کل ارمنستان") {
-    return res.status(400).json({ error: "bad_city" });
-  }
-
-  const cleanImages = Array.isArray(images)
-    ? images.filter(u => typeof u === "string" && u.startsWith("/api/photo/")).slice(0, 10)
-    : [];
 
   const { rows } = await pool.query(
     `INSERT INTO ads (user_id, category, subcategory, title, description,
                       price, city, district, images)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
     [req.user.id, category, subcategory || null, title.trim(),
-     description.trim(), price || null, city, district || null, cleanImages]
+     description.trim(), price || null, city, district || null, cleanImages(images)]
   );
 
   await notifyAdmin(
@@ -90,6 +97,37 @@ router.post("/ads", auth, async (req, res) => {
   );
 
   res.json({ ok: true, id: rows[0].id });
+});
+
+router.put("/ads/:id", auth, async (req, res) => {
+  const existing = await pool.query("SELECT user_id FROM ads WHERE id=$1", [req.params.id]);
+  if (!existing.rows[0]) return res.status(404).json({ error: "not_found" });
+  if (!req.isAdmin && String(existing.rows[0].user_id) !== String(req.user.id)) {
+    return res.status(403).json({ error: "forbidden" });
+  }
+
+  const error = validateAd(req.body);
+  if (error) return res.status(400).json({ error });
+
+  const { category, subcategory, title, description, price, city, district, images } = req.body;
+
+  await pool.query(
+    `UPDATE ads SET category=$2, subcategory=$3, title=$4, description=$5,
+       price=$6, city=$7, district=$8, images=$9,
+       status='pending', reject_reason=NULL
+     WHERE id=$1`,
+    [req.params.id, category, subcategory || null, title.trim(),
+     description.trim(), price || null, city, district || null, cleanImages(images)]
+  );
+
+  await notifyAdmin(
+    "✏️ آگهی ویرایش شد و منتظر بررسی است\n\n" +
+    "<b>" + escapeHtml(title) + "</b>\n" +
+    escapeHtml(city) + (district ? " - " + escapeHtml(district) : "") +
+    "\n\nبرای تأیید وارد پنل مدیریت برنامه شو."
+  );
+
+  res.json({ ok: true });
 });
 
 router.get("/my-ads", auth, async (req, res) => {
