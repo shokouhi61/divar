@@ -19,20 +19,15 @@ function renderNewAd() {
     return;
   }
 
-  const catOptions = state.categories.map(c =>
-    `<option value="${c.id}">${c.icon} ${c.name}</option>`).join("");
-
   const cityOptions = state.cities.map(city =>
     `<option value="${esc(city)}">${esc(city)}</option>`).join("");
 
   appEl.innerHTML = `
     <h2>ثبت آگهی جدید</h2>
 
-    <label>دسته‌بندی</label>
-    <select id="fCategory" onchange="updateSubs()">${catOptions}</select>
-
-    <label>زیرمجموعه</label>
-    <select id="fSubcategory"></select>
+    <p style="font-weight:bold;color:#d97706;background:#fef3c7;padding:12px;border-radius:12px;line-height:1.9">
+      دسته‌بندی را خودمان از متن آگهی‌ات تشخیص می‌دهیم، پس عنوان و توضیحات را کامل و با جزئیات بنویس تا آگهی‌ات در دسته درست قرار بگیرد.
+    </p>
 
     <label>عنوان آگهی</label>
     <input id="fTitle" maxlength="80" placeholder="مثلاً: آیفون ۱۳ تمیز">
@@ -55,18 +50,60 @@ function renderNewAd() {
     ${navHtml("new")}
   `;
 
-  updateSubs();
   updateDistrict();
   window.scrollTo(0, 0);
 }
 
-function updateSubs() {
-  const cat = state.categories.find(
-    c => c.id === document.getElementById("fCategory").value
-  );
-  document.getElementById("fSubcategory").innerHTML =
-    (cat ? cat.subs : []).map(s =>
-      `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+function detectCategory(text) {
+  const t = text.toLowerCase();
+  const rules = [
+    ["real-estate", "هم‌خانه", ["هم‌خانه", "همخانه", "هم‌اتاق"]],
+    ["real-estate", "اجاره آپارتمان", ["اجاره آپارتمان", "آپارتمان اجاره", "اجاره واحد"]],
+    ["real-estate", "فروش آپارتمان", ["فروش آپارتمان", "آپارتمان فروشی"]],
+    ["real-estate", "اجاره خانه و ویلا", ["اجاره خانه", "اجاره ویلا"]],
+    ["real-estate", "فروش خانه و ویلا", ["فروش خانه", "فروش ویلا", "خانه فروشی"]],
+    ["real-estate", "زمین و باغ", ["زمین", "باغ"]],
+    ["real-estate", "مغازه و دفتر", ["مغازه", "دفتر کار", "اجاره دفتر"]],
+    ["vehicles", "اجاره خودرو", ["اجاره خودرو", "اجاره ماشین"]],
+    ["vehicles", "موتورسیکلت", ["موتورسیکلت", "موتور سیکلت"]],
+    ["vehicles", "دوچرخه", ["دوچرخه"]],
+    ["vehicles", "قطعات و لوازم خودرو", ["لاستیک", "رینگ", "قطعات خودرو", "لوازم خودرو"]],
+    ["vehicles", "خودرو", ["خودرو", "ماشین", "تویوتا", "هیوندای", "کیا", "بنز", "بی‌ام‌و", "اپل", "نیسان"]],
+    ["digital", "موبایل", ["موبایل", "آیفون", "iphone", "سامسونگ", "شیائومی", "گوشی"]],
+    ["digital", "لپ‌تاپ و کامپیوتر", ["لپ‌تاپ", "لپتاپ", "کامپیوتر", "مک‌بوک", "مانیتور"]],
+    ["digital", "تبلت", ["تبلت", "آیپد", "ipad"]],
+    ["digital", "کنسول بازی", ["پلی‌استیشن", "ps5", "ps4", "ایکس‌باکس", "xbox", "کنسول"]],
+    ["digital", "دوربین", ["دوربین", "لنز"]],
+    ["digital", "لوازم جانبی", ["هدفون", "هندزفری", "شارژر", "ایرپاد", "airpods", "کیبورد", "ماوس"]],
+    ["home", "مبلمان", ["مبل", "کاناپه", "میز", "صندلی", "کمد", "تخت"]],
+    ["home", "لوازم برقی", ["یخچال", "لباسشویی", "ظرفشویی", "اجاق", "مایکروویو", "جاروبرقی", "کولر", "تلویزیون"]],
+    ["home", "فرش", ["فرش", "قالی"]],
+    ["home", "آشپزخانه", ["قابلمه", "ظروف", "بشقاب", "لیوان"]],
+    ["personal", "کیف و کفش", ["کیف", "کفش", "کتونی"]],
+    ["personal", "ساعت و زیورآلات", ["ساعت", "طلا", "نقره", "انگشتر", "گردنبند"]],
+    ["personal", "پوشاک", ["لباس", "پیراهن", "شلوار", "کت", "پالتو"]],
+    ["personal", "کودک و نوزاد", ["کالسکه", "نوزاد", "بچه‌گانه"]],
+    ["services", "حمل‌ونقل و اسباب‌کشی", ["اسباب‌کشی", "حمل بار", "باربری", "وانت"]],
+    ["services", "نظافت", ["نظافت", "تمیزکاری", "خانه‌تکانی"]],
+    ["services", "تعمیرات", ["تعمیر", "تعمیرات"]],
+    ["services", "آموزش", ["آموزش", "تدریس", "کلاس زبان", "معلم"]],
+    ["services", "ترجمه", ["ترجمه", "مترجم"]],
+    ["services", "آرایشگری", ["آرایشگر", "آرایشگری", "کوتاهی مو"]],
+    ["jobs", "استخدام", ["استخدام", "نیروی کار", "کارمند می‌خواهیم"]],
+    ["jobs", "کارجو", ["کارجو", "دنبال کار", "جویای کار"]],
+    ["fun", "حیوانات", ["سگ", "گربه", "پرنده", "ماهی"]],
+    ["fun", "کتاب و مجله", ["کتاب", "مجله"]],
+    ["fun", "موسیقی", ["گیتار", "پیانو", "ویولن", "ساز"]],
+    ["fun", "ورزشی", ["دمبل", "تردمیل", "وزنه", "توپ"]],
+    ["business", "ابزار", ["دریل", "ابزار", "اره", "جوشکاری"]],
+    ["business", "تجهیزات صنعتی", ["صنعتی", "دستگاه تولید"]],
+    ["business", "عمده‌فروشی", ["عمده"]]
+  ];
+
+  for (const [category, subcategory, words] of rules) {
+    if (words.some(w => t.includes(w))) return { category, subcategory };
+  }
+  return { category: "other", subcategory: "سایر موارد" };
 }
 
 function updateDistrict() {
@@ -89,26 +126,29 @@ function updateDistrict() {
 
 async function submitAd() {
   const btn = document.getElementById("submitBtn");
+  const title = document.getElementById("fTitle").value.trim();
+  const description = document.getElementById("fDescription").value.trim();
+
+  if (!title || !description) {
+    showError("عنوان و توضیحات را کامل کن.");
+    return;
+  }
+
   btn.disabled = true;
   btn.textContent = "در حال ثبت...";
 
+  const detected = detectCategory(title + " " + description);
+
   const body = {
-    category: document.getElementById("fCategory").value,
-    subcategory: document.getElementById("fSubcategory").value,
-    title: document.getElementById("fTitle").value.trim(),
-    description: document.getElementById("fDescription").value.trim(),
+    category: detected.category,
+    subcategory: detected.subcategory,
+    title,
+    description,
     price: document.getElementById("fPrice").value || null,
     city: document.getElementById("fCity").value,
     district: document.getElementById("fDistrict").value.trim(),
     images: []
   };
-
-  if (!body.title || !body.description) {
-    showError("عنوان و توضیحات را کامل کن.");
-    btn.disabled = false;
-    btn.textContent = "ثبت آگهی";
-    return;
-  }
 
   try {
     await api("/ads", { method: "POST", body });
