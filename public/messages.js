@@ -1,8 +1,16 @@
+function renderSuggestion() {
+  window.__msgPrefill = "💡 پیشنهاد بهبود برنامه: ";
+  renderMessages();
+}
+
 async function renderMessages() {
   clearInterval(window.__msgTimer);
 
+  const isSuggestion = !!window.__msgPrefill;
+
   appEl.innerHTML = `
-    <header class="topbar"><h1>پیام به مدیر</h1></header>
+    <header class="topbar"><h1>${isSuggestion ? "💡 پیشنهاد بهبود برنامه" : "پیام به مدیر"}</h1></header>
+    ${isSuggestion ? `<p class="hint center" style="padding:0 12px">پیشنهادت را بنویس و ارسال کن، مستقیم به مدیر می‌رسد.</p>` : ""}
     <div id="msgList" style="display:flex;flex-direction:column;gap:8px;padding:12px 12px 90px"></div>
     <div style="position:fixed;bottom:70px;right:12px;left:12px;display:flex;gap:8px">
       <input id="msgInput" placeholder="پیامت را بنویس..." style="flex:1;padding:12px;border-radius:12px;border:1px solid #ccc">
@@ -12,6 +20,13 @@ async function renderMessages() {
 
   const list = document.getElementById("msgList");
   const input = document.getElementById("msgInput");
+
+  if (window.__msgPrefill) {
+    input.value = window.__msgPrefill;
+    window.__msgPrefill = null;
+    input.focus();
+  }
+
   let lastCount = -1;
 
   async function load() {
