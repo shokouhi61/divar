@@ -23,9 +23,6 @@ function renderNewAd() {
 
   selectedPhotos = [];
 
-  const cityOptions = state.cities.map(city =>
-    `<option value="${esc(city)}">${esc(city)}</option>`).join("");
-
   appEl.innerHTML = `
     <h2>ثبت آگهی جدید</h2>
 
@@ -39,8 +36,20 @@ function renderNewAd() {
     <label>قیمت (درام) - اگر توافقی است خالی بگذار</label>
     <input id="fPrice" type="number" inputmode="numeric" placeholder="مثلاً: 150000">
 
-    <label>شهر</label>
-    <select id="fCity" onchange="updateDistrict()">${cityOptions}</select>
+    <label>محدوده آگهی (می‌توانی هر دو را تیک بزنی)</label>
+    <div class="card" style="display:flex;flex-direction:column;gap:12px">
+      <label style="display:flex;align-items:center;gap:10px;font-size:16px">
+        <input id="fCityYerevan" type="checkbox" checked onchange="updateDistrict()"
+          style="width:22px;height:22px">
+        ایروان
+      </label>
+      <label style="display:flex;align-items:center;gap:10px;font-size:16px">
+        <input id="fCityOther" type="checkbox" onchange="updateDistrict()"
+          style="width:22px;height:22px">
+        سایر شهرهای ارمنستان
+      </label>
+      <p class="hint" style="margin:0">هر دو را تیک بزنی یعنی کل کشور، و آگهی‌ات در جستجوی هر دو دیده می‌شود.</p>
+    </div>
 
     <div id="districtBox"></div>
 
@@ -60,6 +69,36 @@ function renderNewAd() {
 
   updateDistrict();
   window.scrollTo(0, 0);
+}
+
+function selectedCity() {
+  const yerevan = document.getElementById("fCityYerevan").checked;
+  const other = document.getElementById("fCityOther").checked;
+  if (yerevan && other) return "کل ارمنستان";
+  if (yerevan) return "ایروان";
+  if (other) return "سایر شهرهای ارمنستان";
+  return "";
+}
+
+function updateDistrict() {
+  const box = document.getElementById("districtBox");
+  const yerevan = document.getElementById("fCityYerevan").checked;
+  const other = document.getElementById("fCityOther").checked;
+
+  if (yerevan) {
+    box.innerHTML = `
+      <label>محله ایروان</label>
+      <select id="fDistrict">
+        ${state.districts.map(d =>
+          `<option value="${esc(d)}">${esc(d)}</option>`).join("")}
+      </select>`;
+  } else if (other) {
+    box.innerHTML = `
+      <label>اسم شهرت را بنویس</label>
+      <input id="fDistrict" maxlength="40" placeholder="مثلاً: گیومری">`;
+  } else {
+    box.innerHTML = `<p class="hint">حداقل یکی از دو گزینه بالا را تیک بزن.</p>`;
+  }
 }
 
 function handlePhotos(event) {
@@ -157,31 +196,18 @@ function detectCategory(text) {
   return { category: "other", subcategory: "سایر موارد" };
 }
 
-function updateDistrict() {
-  const city = document.getElementById("fCity").value;
-  const box = document.getElementById("districtBox");
-
-  if (city === "ایروان") {
-    box.innerHTML = `
-      <label>محله</label>
-      <select id="fDistrict">
-        ${state.districts.map(d =>
-          `<option value="${esc(d)}">${esc(d)}</option>`).join("")}
-      </select>`;
-  } else {
-    box.innerHTML = `
-      <label>اسم شهرت را بنویس</label>
-      <input id="fDistrict" maxlength="40" placeholder="مثلاً: گیومری">`;
-  }
-}
-
 async function submitAd() {
   const btn = document.getElementById("submitBtn");
   const title = document.getElementById("fTitle").value.trim();
   const description = document.getElementById("fDescription").value.trim();
+  const city = selectedCity();
 
   if (!title || !description) {
     showError("عنوان و توضیحات را کامل کن.");
+    return;
+  }
+  if (!city) {
+    showError("حداقل یکی از گزینه‌های محدوده را تیک بزن.");
     return;
   }
 
@@ -207,6 +233,7 @@ async function submitAd() {
 
   btn.textContent = "در حال ثبت...";
   const detected = detectCategory(title + " " + description);
+  const districtEl = document.getElementById("fDistrict");
 
   const body = {
     category: detected.category,
@@ -214,8 +241,8 @@ async function submitAd() {
     title,
     description,
     price: document.getElementById("fPrice").value || null,
-    city: document.getElementById("fCity").value,
-    district: document.getElementById("fDistrict").value.trim(),
+    city,
+    district: districtEl ? districtEl.value.trim() : "",
     images: imageUrls
   };
 
