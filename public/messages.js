@@ -1,52 +1,41 @@
-async function renderMessages() {
-  loading();
-  try {
-    const data = await api("/messages");
+async function renderMessages(el) {
+  clearInterval(window.__msgTimer);
 
-    const bubbles = data.messages.length
-      ? data.messages.map(m => `
-          <div class="bubble ${m.sender === "user" ? "mine" : "theirs"}">
-            <div>${esc(m.body)}</div>
-            <small>${m.sender === "admin" ? "مدیر · " : ""}${timeAgo(m.created_at)}</small>
-          </div>`).join("")
-      : `<div class="card center">
-           <p>سؤال یا مشکلی داری؟ اینجا برای مدیر بنویس.</p>
-           <p class="hint">جواب مدیر همین‌جا و در تلگرام برایت می‌آید.</p>
-         </div>`;
+  el.innerHTML = `
+    <h2>پیام به مدیر</h2>
+    <div id="msgList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
+    <div style="display:flex;gap:8px">
+      <input id="msgInput" placeholder="پیامت را بنویس..." style="flex:1;padding:12px;border-radius:12px;border:1px solid #ccc">
+      <button id="msgSend" class="btn">ارسال</button>
+    </div>`;
 
-    appEl.innerHTML = `
-      <h2>✉️ پیام به مدیر</h2>
-      <div id="chatBox">${bubbles}</div>
+  const list = el.querySelector('#msgList');
+  const input = el.querySelector('#msgInput');
+  let lastCount = -1;
 
-      <textarea id="msgInput" rows="3" maxlength="1000"
-        placeholder="پیامت را بنویس..."></textarea>
-      <button class="full" id="sendBtn" onclick="sendMessage()">ارسال پیام</button>
-
-      ${navHtml("msg")}
-    `;
-
-    window.scrollTo(0, document.body.scrollHeight);
-  } catch (e) {
-    showError("اول باید از داخل تلگرام وارد شوی.");
-    renderHome();
+  async function load() {
+    try {
+      const data = await api('/messages');
+      const msgs = data.messages || [];
+      if (msgs.length === lastCount) return;
+      lastCount = msgs.length;
+      list.innerHTML = msgs.map(m => `
+        <div style="align-self:${m.from_admin ? 'flex-start' : 'flex-end'};background:${m.from_admin ? '#eee' : '#dbeafe'};padding:10px 14px;border-radius:16px;max-width:80%">
+          ${escapeHtml(m.body)}
+        </div>`).join('');
+      window.scrollTo(0, document.body.scrollHeight);
+    } catch (e) {}
   }
-}
 
-async function sendMessage() {
-  const input = document.getElementById("msgInput");
-  const body = input.value.trim();
-  if (!body) return;
+  el.querySelector('#msgSend').onclick = async () => {
+    const body = input.value.trim();
+    if (!body) return;
+    input.value = '';
+    await api('/messages', { method: 'POST', body: JSON.stringify({ body }) });
+    lastCount = -1;
+    load();
+  };
 
-  const btn = document.getElementById("sendBtn");
-  btn.disabled = true;
-  btn.textContent = "در حال ارسال...";
-
-  try {
-    await api("/messages", { method: "POST", body: { body } });
-    renderMessages();
-  } catch (e) {
-    showError("ارسال انجام نشد. دوباره تلاش کن.");
-    btn.disabled = false;
-    btn.textContent = "ارسال پیام";
-  }
+  load();
+  window.__msgTimer = setInterval(load, 2000);
 }
