@@ -6,6 +6,19 @@ const router = express.Router();
 const ADMIN_ID = String(process.env.ADMIN_ID || "");
 const APP_URL = process.env.APP_URL || "https://divar-omzt.onrender.com";
 
+let botUsername = process.env.BOT_USERNAME || "";
+async function getBotUsername() {
+  if (botUsername) return botUsername;
+  try {
+    const res = await fetch(
+      "https://api.telegram.org/bot" + process.env.BOT_TOKEN + "/getMe"
+    );
+    const data = await res.json();
+    if (data.ok) botUsername = data.result.username;
+  } catch (e) {}
+  return botUsername;
+}
+
 router.post("/telegram-webhook", async (req, res) => {
   res.json({ ok: true });
 
@@ -16,13 +29,50 @@ router.post("/telegram-webhook", async (req, res) => {
     const fromId = String(msg.from.id);
     const text = msg.text.trim();
 
-    if (text === "/start") {
+    if (text === "/start" || text.startsWith("/start ")) {
+      const param = text.split(/\s+/)[1] || "";
+      let referredBy = null;
+      if (param.startsWith("ref_")) {
+        const refId = param.slice(4);
+        if (/^\d+$/.test(refId) && refId !== fromId) {
+          const { rows } = await pool.query(
+            "SELECT telegram_id FROM users WHERE telegram_id=$1", [refId]
+          );
+          if (rows[0]) referredBy = refId;
+        }
+      }
+
+      const { rows: inserted } = await pool.query(
+        `INSERT INTO users (telegram_id, first_name, last_name, username, referred_by)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (telegram_id) DO NOTHING
+         RETURNING telegram_id`,
+        [msg.from.id, msg.from.first_name || null, msg.from.last_name || null,
+         msg.from.username || null, referredBy]
+      );
+
+      if (inserted[0] && referredBy) {
+        await sendTelegram(referredBy,
+          "🎉 یک نفر با لینک دعوت تو به دیوار آمد. ممنون!");
+      }
+
       await sendTelegram(msg.chat.id,
         "سلام 👋\nبه دیوار ایرانیان ارمنستان خوش آمدی.\n\nبرای دیدن و ثبت آگهی دکمه زیر را بزن:",
         { reply_markup: { inline_keyboard: [[
           { text: "🛍️ باز کردن دیوار", web_app: { url: APP_URL } }
         ]] } }
       );
+      return;
+    }
+
+    if (text === "/invite") {
+      const username = await getBotUsername();
+      await sendTelegram(msg.chat.id,
+        username
+          ? "🔗 لینک دعوت شخصی تو:\nhttps://t.me/" + username +
+            "?start=ref_" + fromId +
+            "\n\nبرای دوستانت بفرست تا با لینک تو وارد دیوار شوند."
+          : "لینک دعوت فعلاً آماده نیست، کمی بعد دوباره تلاش کن.");
       return;
     }
 
