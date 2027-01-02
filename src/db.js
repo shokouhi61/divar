@@ -53,6 +53,7 @@ async function initDb() {
     );
 
     ALTER TABLE ads ADD COLUMN IF NOT EXISTS reject_reason TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by BIGINT;
   `);
 
   console.log("Database ready");
