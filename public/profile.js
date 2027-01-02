@@ -54,6 +54,9 @@ async function renderProfile() {
         <button class="full" onclick="renderAdmin()">🛠️ پنل مدیریت</button>
       ` : ""}
 
+      <button class="secondary full" style="margin:12px 0"
+        onclick="renderSuggestion()">💡 پیشنهاد / انتقاد</button>
+
       <h3>آگهی‌های من</h3>
       ${myAds}
 
@@ -64,7 +67,6 @@ async function renderProfile() {
     renderHome();
   }
 }
-
 async function renderEditAd(id) {
   loading();
   try {
@@ -105,17 +107,9 @@ async function renderEditAd(id) {
       ${categoryFieldsHtml(ad.category, ad.subcategory)}
 
       <label>محدوده آگهی (می‌توانی هر دو را تیک بزنی)</label>
-      <div class="card" style="display:flex;flex-direction:column;gap:12px">
-        <label style="display:flex;align-items:center;gap:10px;font-size:16px">
-          <input id="fCityYerevan" type="checkbox" ${yerevan ? "checked" : ""}
-            onchange="updateDistrict()" style="width:22px;height:22px">
-          ایروان
-        </label>
-        <label style="display:flex;align-items:center;gap:10px;font-size:16px">
-          <input id="fCityOther" type="checkbox" ${other ? "checked" : ""}
-            onchange="updateDistrict()" style="width:22px;height:22px">
-          سایر شهرهای ارمنستان
-        </label>
+      <div class="card" style="display:flex;flex-wrap:wrap;gap:8px">
+        ${checkChip("cityCheck", "ایروان", yerevan, "updateDistrict()")}
+        ${checkChip("cityCheck", "سایر شهرهای ارمنستان", other, "updateDistrict()")}
       </div>
 
       <div id="districtBox"></div>
@@ -136,6 +130,8 @@ async function renderEditAd(id) {
       ${navHtml("me")}
     `;
 
+    document.querySelectorAll(".cityCheck")[0].id = "fCityYerevan";
+    document.querySelectorAll(".cityCheck")[1].id = "fCityOther";
     fillSubcategories();
     updateDistrict(selectedDistricts);
     const districtInput = document.getElementById("fDistrict");
@@ -165,7 +161,6 @@ function removeExistingPhoto(index) {
   existingPhotos.splice(index, 1);
   renderExistingPreview();
 }
-
 async function submitEditAd(id) {
   const btn = document.getElementById("submitBtn");
   const title = document.getElementById("fTitle").value.trim();
