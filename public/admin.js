@@ -2,12 +2,43 @@ async function renderAdmin() {
   clearInterval(window.__msgTimer);
   loading();
   try {
+    const stats = await api("/admin/stats");
     const pending = await api("/admin/pending");
     const convs = await api("/admin/conversations");
+
+    const num = n => Number(n || 0).toLocaleString("fa-IR");
+    const statCard = (label, value) => `
+      <div class="card" style="flex:1 1 28%;text-align:center;margin:0;padding:10px 4px">
+        <div style="font-size:22px;font-weight:bold">${num(value)}</div>
+        <div class="hint" style="margin:2px 0 0">${label}</div>
+      </div>`;
 
     appEl.innerHTML = `
       <header class="topbar"><h1>پنل مدیریت</h1></header>
       <div style="padding:12px 12px 90px">
+        <h3>آمار (فقط خودت می‌بینی)</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          ${statCard("کل اعضا", stats.users)}
+          ${statCard("عضو امروز", stats.usersToday)}
+          ${statCard("عضو این هفته", stats.usersWeek)}
+          ${statCard("فعال امروز", stats.activeToday)}
+          ${statCard("آگهی فعال", stats.activeAds)}
+          ${statCard("در انتظار", stats.pendingAds)}
+        </div>
+
+        <h3>اعضا (${num((stats.usersList || []).length)})</h3>
+        ${(stats.usersList || []).map(u => `
+          <div class="card" style="padding:10px 12px">
+            <b>${esc([u.first_name, u.last_name].filter(Boolean).join(" ") || "بدون نام")}</b>
+            ${u.username ? `<span class="hint"> @${esc(u.username)}</span>` : ""}
+            ${u.is_banned ? `<span style="color:#991b1b"> · مسدود</span>` : ""}
+            <p class="hint" style="margin:4px 0 0">
+              عضویت: ${new Date(u.created_at).toLocaleDateString("fa-IR")}
+              · آخرین ورود: ${timeAgo(u.last_seen)}
+              · آگهی: ${num(u.ads_count)} (فعال: ${num(u.active_ads_count)})
+            </p>
+          </div>`).join("") || "<p>هنوز عضوی نیست.</p>"}
+
         <h3>آگهی‌های در انتظار</h3>
         ${(pending.ads || []).map(a => `
           <div class="card">
