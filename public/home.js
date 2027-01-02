@@ -188,16 +188,23 @@ async function loadAds() {
 function adCard(ad) {
   const cover = ad.images && ad.images.length
     ? `<img src="${esc(ad.images[0])}" alt=""
-         style="width:100%;height:200px;object-fit:cover;border-radius:12px;margin-bottom:10px">`
-    : "";
+         style="width:96px;height:96px;object-fit:cover;border-radius:12px;flex-shrink:0">`
+    : `<div style="width:96px;height:96px;border-radius:12px;flex-shrink:0;
+         background:#e5e7eb;display:flex;align-items:center;justify-content:center;
+         font-size:36px">📦</div>`;
   return `
-    <div class="card" onclick="openAd(${ad.id})" style="cursor:pointer">
+    <div class="card" onclick="openAd(${ad.id})"
+      style="cursor:pointer;display:flex;gap:12px;align-items:center">
+      <div style="flex:1;min-width:0">
+        <div class="ad-title">${esc(ad.title)}</div>
+        <div class="ad-price">${formatPrice(ad.price)}</div>
+        <p class="hint" style="margin:4px 0 0">
+          ${esc(ad.subcategory || "")} · ${esc(ad.city)}${ad.district ? "، " + esc(ad.district) : ""}
+        </p>
+        <p class="hint" style="margin:2px 0 0">
+          ${timeAgo(ad.created_at)} · 👁️ ${Number(ad.views).toLocaleString("fa-IR")}
+        </p>
+      </div>
       ${cover}
-      <div class="ad-title">${esc(ad.title)}</div>
-      <div class="ad-price">${formatPrice(ad.price)}</div>
-      <p class="hint">
-        ${esc(ad.subcategory || "")} · ${esc(ad.city)}${ad.district ? "، " + esc(ad.district) : ""}
-        · ${timeAgo(ad.created_at)} · 👁️ ${Number(ad.views).toLocaleString("fa-IR")}
-      </p>
     </div>`;
 }
