@@ -31,7 +31,10 @@ function verifyInitData(initData) {
   if (calcHash !== hash) return null;
 
   try {
-    return JSON.parse(params.get("user"));
+    return {
+      user: JSON.parse(params.get("user")),
+      startParam: params.get("start_param") || ""
+    };
   } catch {
     return null;
   }
@@ -56,15 +59,29 @@ async function checkMembership(userId) {
 }
 
 async function auth(req, res, next) {
-  const user = verifyInitData(req.headers["x-telegram-init-data"]);
-  if (!user) return res.status(401).json({ error: "unauthorized" });
+  const verified = verifyInitData(req.headers["x-telegram-init-data"]);
+  if (!verified) return res.status(401).json({ error: "unauthorized" });
+  const user = verified.user;
+
+  let referredBy = null;
+  if (verified.startParam.startsWith("ref_")) {
+    const refId = verified.startParam.slice(4);
+    if (/^\d+$/.test(refId) && refId !== String(user.id)) {
+      const { rows } = await pool.query(
+        "SELECT telegram_id FROM users WHERE telegram_id=$1", [refId]
+      );
+      if (rows[0]) referredBy = refId;
+    }
+  }
 
   await pool.query(
-    `INSERT INTO users (telegram_id, first_name, last_name, username)
-     VALUES ($1,$2,$3,$4)
+    `INSERT INTO users (telegram_id, first_name, last_name, username, referred_by)
+     VALUES ($1,$2,$3,$4,$5)
      ON CONFLICT (telegram_id) DO UPDATE
-     SET first_name=$2, last_name=$3, username=$4, last_seen=NOW()`,
-    [user.id, user.first_name || null, user.last_name || null, user.username || null]
+     SET first_name=$2, last_name=$3, username=$4, last_seen=NOW(),
+         referred_by = COALESCE(users.referred_by, $5)`,
+    [user.id, user.first_name || null, user.last_name || null,
+     user.username || null, referredBy]
   );
 
   const { rows } = await pool.query(
