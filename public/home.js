@@ -80,13 +80,8 @@ function filterPanelHtml() {
     </div>` : ""}`;
 }
 
-function toggleAllFilterCities(el) {
-  state.filters.cities = el.checked ? null : [];
-  renderHome(false);
-}
-
 function syncFilterCities() {
-  const checks = [...document.querySelectorAll(".filterCityCheck")].slice(1);
+  const checks = [...document.querySelectorAll(".filterCityCheck")];
   const selected = checks.filter(c => c.checked).map(c => c.value);
   state.filters.cities = selected.length === checks.length ? null : selected;
   renderHome(false);
