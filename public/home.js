@@ -1,39 +1,4 @@
-const appEl = document.getElementById("app");
-
-const state = {
-  categories: [],
-  cities: [],
-  districts: [],
-  me: null,
-  filters: { q: "", category: "", subcategory: "", cities: [], districts: [] }
-};
-
-function esc(s) {
-  return String(s ?? "").replace(/[&<>"']/g, c => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-  }[c]));
-}
-
-function formatPrice(price) {
-  if (!price) return "توافقی";
-  return Number(price).toLocaleString("fa-IR") + " درام";
-}
-
-function timeAgo(date) {
-  const diff = Date.now() - new Date(date).getTime();
-  const min = Math.floor(diff / 60000);
-  if (min < 1) return "همین حالا";
-  if (min < 60) return min.toLocaleString("fa-IR") + " دقیقه پیش";
-  const hour = Math.floor(min / 60);
-  if (hour < 24) return hour.toLocaleString("fa-IR") + " ساعت پیش";
-  const day = Math.floor(hour / 24);
-  if (day < 30) return day.toLocaleString("fa-IR") + " روز پیش";
-  return new Date(date).toLocaleDateString("fa-IR");
-}
-
-function loading() {
-  appEl.innerHTML = `<div class="card center"><p>در حال بارگذاری...</p></div>`;
-}
+state.filters = { q: "", category: "", subcategory: "", cities: [], districts: [] };
 
 function navHtml(active) {
   const item = (key, icon, label, action) =>
