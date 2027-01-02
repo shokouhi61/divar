@@ -73,14 +73,16 @@ router.get("/admin/stats", auth, onlyAdmin, async (req, res) => {
 
   const { rows: usersList } = await pool.query(`
     SELECT u.telegram_id, u.first_name, u.last_name, u.username,
-           u.is_banned, u.created_at, u.last_seen,
-           COUNT(a.id) AS ads_count,
-           COUNT(a.id) FILTER (WHERE a.status='active') AS active_ads_count
+           u.is_banned, u.created_at, u.last_seen, u.referred_by,
+           COUNT(DISTINCT a.id) AS ads_count,
+           COUNT(DISTINCT a.id) FILTER (WHERE a.status='active') AS active_ads_count,
+           (SELECT COUNT(*) FROM users r
+             WHERE r.referred_by = u.telegram_id) AS invites_count
     FROM users u
     LEFT JOIN ads a ON a.user_id = u.telegram_id
     GROUP BY u.telegram_id
     ORDER BY u.created_at DESC
-    LIMIT 500
+    LIMIT 2000
   `);
 
   const s = summary.rows[0];
@@ -95,7 +97,8 @@ router.get("/admin/stats", auth, onlyAdmin, async (req, res) => {
     usersList: usersList.map(u => ({
       ...u,
       ads_count: Number(u.ads_count),
-      active_ads_count: Number(u.active_ads_count)
+      active_ads_count: Number(u.active_ads_count),
+      invites_count: Number(u.invites_count)
     }))
   });
 });
