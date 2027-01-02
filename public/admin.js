@@ -5,6 +5,7 @@ async function renderAdmin() {
     const stats = await api("/admin/stats");
     const pending = await api("/admin/pending");
     const convs = await api("/admin/conversations");
+    window.__adminUsers = stats.usersList || [];
 
     const num = n => Number(n || 0).toLocaleString("fa-IR");
     const statCard = (label, value) => `
@@ -25,19 +26,9 @@ async function renderAdmin() {
           ${statCard("آگهی فعال", stats.activeAds)}
           ${statCard("در انتظار", stats.pendingAds)}
         </div>
-
-        <h3>اعضا (${num((stats.usersList || []).length)})</h3>
-        ${(stats.usersList || []).map(u => `
-          <div class="card" style="padding:10px 12px">
-            <b>${esc([u.first_name, u.last_name].filter(Boolean).join(" ") || "بدون نام")}</b>
-            ${u.username ? `<span class="hint"> @${esc(u.username)}</span>` : ""}
-            ${u.is_banned ? `<span style="color:#991b1b"> · مسدود</span>` : ""}
-            <p class="hint" style="margin:4px 0 0">
-              عضویت: ${new Date(u.created_at).toLocaleDateString("fa-IR")}
-              · آخرین ورود: ${timeAgo(u.last_seen)}
-              · آگهی: ${num(u.ads_count)} (فعال: ${num(u.active_ads_count)})
-            </p>
-          </div>`).join("") || "<p>هنوز عضوی نیست.</p>"}
+        <button style="width:100%;margin-top:10px" onclick="renderAdminMembers()">
+          👥 مشاهده اعضا (${num(stats.users)})
+        </button>
 
         <h3>آگهی‌های در انتظار</h3>
         ${(pending.ads || []).map(a => `
@@ -76,6 +67,87 @@ async function renderAdmin() {
   } catch (e) {
     appEl.innerHTML = `<div class="card center"><p>دسترسی نداری یا اتصال برقرار نشد.</p></div>${navHtml("me")}`;
   }
+}
+
+function renderAdminMembers() {
+  appEl.innerHTML = `
+    <header class="topbar"><h1>اعضا</h1></header>
+    <div style="padding:12px 12px 90px">
+      <button class="secondary" onclick="renderAdmin()">⬅️ بازگشت به پنل</button>
+      <input id="memberSearch" placeholder="جستجو: اسم یا آیدی..."
+        oninput="drawMembers()" style="margin-top:10px">
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <select id="memberFilter" onchange="drawMembers()" style="flex:1">
+          <option value="all">همه</option>
+          <option value="today">عضو امروز</option>
+          <option value="week">عضو این هفته</option>
+          <option value="hasAd">آگهی دارد</option>
+          <option value="noAd">بدون آگهی</option>
+          <option value="banned">مسدود</option>
+        </select>
+        <select id="memberSort" onchange="drawMembers()" style="flex:1">
+          <option value="newest">جدیدترین عضو</option>
+          <option value="oldest">قدیمی‌ترین عضو</option>
+          <option value="lastSeen">آخرین ورود</option>
+          <option value="activeAds">بیشترین آگهی فعال</option>
+          <option value="ads">بیشترین آگهی</option>
+        </select>
+      </div>
+      <p class="hint" id="memberCount"></p>
+      <div id="memberList"></div>
+      <button id="memberMore" class="secondary" style="width:100%;display:none"
+        onclick="window.__memberShown += 50; drawMembers(true)">نمایش بیشتر</button>
+    </div>
+    ${navHtml("me")}`;
+  window.__memberShown = 50;
+  drawMembers();
+  window.scrollTo(0, 0);
+}
+
+function drawMembers(keepShown) {
+  if (!keepShown) window.__memberShown = 50;
+  const q = document.getElementById("memberSearch").value.trim().toLowerCase();
+  const filter = document.getElementById("memberFilter").value;
+  const sort = document.getElementById("memberSort").value;
+  const now = Date.now();
+  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+
+  let list = [...(window.__adminUsers || [])];
+  if (q) list = list.filter(u =>
+    ((u.first_name || "") + " " + (u.last_name || "") + " " + (u.username || ""))
+      .toLowerCase().includes(q));
+  if (filter === "today") list = list.filter(u => new Date(u.created_at) >= dayStart);
+  if (filter === "week") list = list.filter(u => now - new Date(u.created_at) < 7 * 864e5);
+  if (filter === "hasAd") list = list.filter(u => u.ads_count > 0);
+  if (filter === "noAd") list = list.filter(u => !u.ads_count);
+  if (filter === "banned") list = list.filter(u => u.is_banned);
+
+  const by = {
+    newest: (a, b) => new Date(b.created_at) - new Date(a.created_at),
+    oldest: (a, b) => new Date(a.created_at) - new Date(b.created_at),
+    lastSeen: (a, b) => new Date(b.last_seen) - new Date(a.last_seen),
+    activeAds: (a, b) => b.active_ads_count - a.active_ads_count,
+    ads: (a, b) => b.ads_count - a.ads_count
+  };
+  list.sort(by[sort]);
+
+  const num = n => Number(n || 0).toLocaleString("fa-IR");
+  document.getElementById("memberCount").textContent =
+    num(list.length) + " نفر";
+  document.getElementById("memberList").innerHTML =
+    list.slice(0, window.__memberShown).map(u => `
+      <div class="card" style="padding:8px 12px;margin-bottom:6px">
+        <b>${esc([u.first_name, u.last_name].filter(Boolean).join(" ") || "بدون نام")}</b>
+        ${u.username ? `<span class="hint"> @${esc(u.username)}</span>` : ""}
+        ${u.is_banned ? `<span style="color:#991b1b"> · مسدود</span>` : ""}
+        <p class="hint" style="margin:2px 0 0">
+          عضویت: ${new Date(u.created_at).toLocaleDateString("fa-IR")}
+          · ورود: ${timeAgo(u.last_seen)}
+          · آگهی فعال: ${num(u.active_ads_count)} از ${num(u.ads_count)}
+        </p>
+      </div>`).join("") || "<p>کسی پیدا نشد.</p>";
+  document.getElementById("memberMore").style.display =
+    list.length > window.__memberShown ? "block" : "none";
 }
 
 async function adminApprove(id) {
