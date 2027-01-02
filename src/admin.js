@@ -55,16 +55,48 @@ router.post("/admin/ads/:id/reject", auth, onlyAdmin, async (req, res) => {
 });
 
 router.get("/admin/stats", auth, onlyAdmin, async (req, res) => {
-  const users = await pool.query("SELECT COUNT(*) FROM users");
-  const active = await pool.query("SELECT COUNT(*) FROM ads WHERE status='active'");
-  const pending = await pool.query("SELECT COUNT(*) FROM ads WHERE status='pending'");
-  const messages = await pool.query("SELECT COUNT(*) FROM messages WHERE sender='user'");
+  const summary = await pool.query(`
+    SELECT
+      (SELECT COUNT(*) FROM users) AS users,
+      (SELECT COUNT(*) FROM users
+        WHERE created_at >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Yerevan')
+                              AT TIME ZONE 'Asia/Yerevan') AS users_today,
+      (SELECT COUNT(*) FROM users
+        WHERE created_at >= NOW() - INTERVAL '7 days') AS users_week,
+      (SELECT COUNT(*) FROM users
+        WHERE last_seen >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Yerevan')
+                             AT TIME ZONE 'Asia/Yerevan') AS active_today,
+      (SELECT COUNT(*) FROM ads WHERE status='active') AS active_ads,
+      (SELECT COUNT(*) FROM ads WHERE status='pending') AS pending_ads,
+      (SELECT COUNT(*) FROM messages WHERE sender='user') AS user_messages
+  `);
 
+  const { rows: usersList } = await pool.query(`
+    SELECT u.telegram_id, u.first_name, u.last_name, u.username,
+           u.is_banned, u.created_at, u.last_seen,
+           COUNT(a.id) AS ads_count,
+           COUNT(a.id) FILTER (WHERE a.status='active') AS active_ads_count
+    FROM users u
+    LEFT JOIN ads a ON a.user_id = u.telegram_id
+    GROUP BY u.telegram_id
+    ORDER BY u.created_at DESC
+    LIMIT 500
+  `);
+
+  const s = summary.rows[0];
   res.json({
-    users: Number(users.rows[0].count),
-    activeAds: Number(active.rows[0].count),
-    pendingAds: Number(pending.rows[0].count),
-    userMessages: Number(messages.rows[0].count)
+    users: Number(s.users),
+    usersToday: Number(s.users_today),
+    usersWeek: Number(s.users_week),
+    activeToday: Number(s.active_today),
+    activeAds: Number(s.active_ads),
+    pendingAds: Number(s.pending_ads),
+    userMessages: Number(s.user_messages),
+    usersList: usersList.map(u => ({
+      ...u,
+      ads_count: Number(u.ads_count),
+      active_ads_count: Number(u.active_ads_count)
+    }))
   });
 });
 
