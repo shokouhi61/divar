@@ -67,7 +67,6 @@ function filterPanelHtml() {
     <div class="card">
       <strong>شهرها</strong>
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
-        ${checkChip("filterCityCheck", "همه شهرها", allCities, "toggleAllFilterCities(this)")}
         ${cities.map(c => checkChip("filterCityCheck", c, cityChecked(c), "syncFilterCities()")).join("")}
       </div>
     </div>
