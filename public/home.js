@@ -40,13 +40,13 @@ function renderCategories() {
 
 function checkChip(cls, value, checked, onchange) {
   return `
-    <label style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;
-      border-radius:999px;font-size:15px;cursor:pointer;
+    <label style="display:inline-flex;align-items:center;gap:5px;padding:5px 9px;
+      border-radius:999px;font-size:13px;cursor:pointer;
       background:${checked ? "#2563eb" : "#e5e7eb"};
       color:${checked ? "#fff" : "#111"}">
       <input type="checkbox" class="${cls}" value="${esc(value)}"
         ${checked ? "checked" : ""} onchange="${onchange}"
-        style="width:18px;height:18px;margin:0">
+        style="width:15px;height:15px;margin:0">
       ${esc(value)}
     </label>`;
 }
@@ -61,23 +61,21 @@ function filterPanelHtml() {
   const selDistricts = state.filters.districts;
   const allDistricts = selDistricts === null;
   const districtChecked = d => allDistricts || selDistricts.includes(d);
-  const showDistricts = cityChecked("ایروان");
 
   return `
-    <div class="card">
-      <strong>شهرها</strong>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+    <div class="card" style="padding:10px 12px">
+      <strong style="font-size:14px">شهرها</strong>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
         ${cities.map(c => checkChip("filterCityCheck", c, cityChecked(c), "syncFilterCities()")).join("")}
       </div>
     </div>
-    ${showDistricts ? `
-    <div class="card">
-      <strong>محله‌های ایروان</strong>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+    <div class="card" style="padding:10px 12px">
+      <strong style="font-size:14px">محله‌های ایروان</strong>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
         ${checkChip("filterDistrictCheck", districts[0], allDistricts, "toggleAllFilterDistricts(this)")}
         ${districts.slice(1).map(d => checkChip("filterDistrictCheck", d, districtChecked(d), "syncFilterDistricts()")).join("")}
       </div>
-    </div>` : ""}`;
+    </div>`;
 }
 
 function setFilterCity(city, selected) {
