@@ -1,5 +1,7 @@
 function renderSuggestion() {
-  window.__msgPrefill = "💡 پیشنهاد بهبود برنامه: ";
+  const user = state.me ? state.me.user : {};
+  const who = user.username ? "@" + user.username : (user.first_name || "کاربر دیوار");
+  window.__msgPrefill = "پیشنهاد/ انتقاد از " + who + ": ";
   renderMessages();
 }
 
@@ -9,14 +11,14 @@ async function renderMessages() {
   const isSuggestion = !!window.__msgPrefill;
 
   appEl.innerHTML = `
-    <header class="topbar"><h1>${isSuggestion ? "💡 پیشنهاد بهبود برنامه" : "پیام به مدیر"}</h1></header>
-    ${isSuggestion ? `<p class="hint center" style="padding:0 12px">پیشنهادت را بنویس و ارسال کن، مستقیم به مدیر می‌رسد.</p>` : ""}
+    <header class="topbar"><h1>${isSuggestion ? "💡 پیشنهاد / انتقاد" : "پیام به مدیر"}</h1></header>
+    ${isSuggestion ? `<p class="hint center" style="padding:0 12px">پیشنهاد یا انتقادت را بنویس و ارسال کن، مستقیم به مدیر می‌رسد.</p>` : ""}
     <div id="msgList" style="display:flex;flex-direction:column;gap:8px;padding:12px 12px 90px"></div>
     <div style="position:fixed;bottom:70px;right:12px;left:12px;display:flex;gap:8px">
       <input id="msgInput" placeholder="پیامت را بنویس..." style="flex:1;padding:12px;border-radius:12px;border:1px solid #ccc">
       <button id="msgSend">ارسال</button>
     </div>
-    ${navHtml("msg")}`;
+    ${navHtml("me")}`;
 
   const list = document.getElementById("msgList");
   const input = document.getElementById("msgInput");
