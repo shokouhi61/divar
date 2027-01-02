@@ -1,4 +1,4 @@
-state.filters = { q: "", category: "", subcategory: "", cities: [], districts: [] };
+state.filters = { q: "", category: "", subcategory: "", cities: null, districts: null };
 
 function navHtml(active) {
   const item = (key, icon, label, action) =>
@@ -16,86 +16,92 @@ function navHtml(active) {
 }
 
 function goHome() {
-  state.filters = { q: "", category: "", subcategory: "", cities: [], districts: [] };
+  state.filters = { q: "", category: "", subcategory: "", cities: null, districts: null };
   renderHome();
 }
 
 function searchCategory(categoryId) {
-  state.filters = { q: "", category: categoryId, subcategory: "", cities: [], districts: [] };
+  state.filters = { q: "", category: categoryId, subcategory: "", cities: null, districts: null };
   renderHome();
 }
 
-function checkItem(cls, value, checked, onchange) {
+function renderCategories() {
+  appEl.innerHTML = `
+    <h2>🗂️ دسته‌ها</h2>
+    ${state.categories.map(c => `
+      <div class="card" onclick="searchCategory('${c.id}')" style="cursor:pointer">
+        <div class="ad-title">${c.icon} ${c.name}</div>
+        <p class="hint">${c.subs.map(esc).join("، ")}</p>
+      </div>`).join("")}
+    ${navHtml("cats")}
+  `;
+  window.scrollTo(0, 0);
+}
+
+function checkChip(cls, value, checked, onchange) {
   return `
-    <label style="display:flex;align-items:center;gap:10px;font-size:16px">
+    <label style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;
+      border-radius:999px;font-size:15px;cursor:pointer;
+      background:${checked ? "#2563eb" : "#e5e7eb"};
+      color:${checked ? "#fff" : "#111"}">
       <input type="checkbox" class="${cls}" value="${esc(value)}"
         ${checked ? "checked" : ""} onchange="${onchange}"
-        style="width:22px;height:22px">
+        style="width:18px;height:18px;margin:0">
       ${esc(value)}
     </label>`;
 }
 
 function filterPanelHtml() {
   const cities = state.cities;
-  const selectedCities = state.filters.cities;
-  const allCities = !selectedCities.length || selectedCities.length === cities.length;
+  const selCities = state.filters.cities;
+  const allCities = selCities === null;
+  const cityChecked = c => allCities || selCities.includes(c);
 
   const districts = state.districts;
-  const selectedDistricts = state.filters.districts;
-  const allDistricts = !selectedDistricts.length ||
-    selectedDistricts.includes(districts[0]) ||
-    selectedDistricts.length === districts.length - 1;
-  const showDistricts = allCities || selectedCities.includes("ایروان");
+  const selDistricts = state.filters.districts;
+  const allDistricts = selDistricts === null;
+  const districtChecked = d => allDistricts || selDistricts.includes(d);
+  const showDistricts = cityChecked("ایروان");
 
   return `
-    <div class="card" style="display:flex;flex-direction:column;gap:12px">
+    <div class="card">
       <strong>شهرها</strong>
-      ${checkItem("filterCityCheck", "همه شهرها", allCities, "toggleAllFilterCities(this)")}
-      ${cities.map(c => checkItem("filterCityCheck", c,
-        allCities || selectedCities.includes(c), "syncFilterCities()")).join("")}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+        ${checkChip("filterCityCheck", "همه شهرها", allCities, "toggleAllFilterCities(this)")}
+        ${cities.map(c => checkChip("filterCityCheck", c, cityChecked(c), "syncFilterCities()")).join("")}
+      </div>
     </div>
     ${showDistricts ? `
-    <div class="card" style="display:flex;flex-direction:column;gap:12px">
+    <div class="card">
       <strong>محله‌های ایروان</strong>
-      ${checkItem("filterDistrictCheck", districts[0], allDistricts, "toggleAllFilterDistricts(this)")}
-      ${districts.slice(1).map(d => checkItem("filterDistrictCheck", d,
-        allDistricts || selectedDistricts.includes(d), "syncFilterDistricts()")).join("")}
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">
+        ${checkChip("filterDistrictCheck", districts[0], allDistricts, "toggleAllFilterDistricts(this)")}
+        ${districts.slice(1).map(d => checkChip("filterDistrictCheck", d, districtChecked(d), "syncFilterDistricts()")).join("")}
+      </div>
     </div>` : ""}`;
 }
 
 function toggleAllFilterCities(el) {
-  document.querySelectorAll(".filterCityCheck").forEach(c => c.checked = el.checked);
-  applyCityDistrictFilters();
+  state.filters.cities = el.checked ? null : [];
+  renderHome(false);
 }
 
 function syncFilterCities() {
-  const checks = [...document.querySelectorAll(".filterCityCheck")];
-  checks[0].checked = checks.slice(1).every(c => c.checked);
-  applyCityDistrictFilters();
+  const checks = [...document.querySelectorAll(".filterCityCheck")].slice(1);
+  const selected = checks.filter(c => c.checked).map(c => c.value);
+  state.filters.cities = selected.length === checks.length ? null : selected;
+  renderHome(false);
 }
 
 function toggleAllFilterDistricts(el) {
-  document.querySelectorAll(".filterDistrictCheck").forEach(c => c.checked = el.checked);
-  applyCityDistrictFilters();
+  state.filters.districts = el.checked ? null : [];
+  renderHome(false);
 }
 
 function syncFilterDistricts() {
-  const checks = [...document.querySelectorAll(".filterDistrictCheck")];
-  checks[0].checked = checks.slice(1).every(c => c.checked);
-  applyCityDistrictFilters();
-}
-
-function applyCityDistrictFilters() {
-  const cityChecks = [...document.querySelectorAll(".filterCityCheck")];
-  state.filters.cities = cityChecks[0].checked
-    ? []
-    : cityChecks.slice(1).filter(c => c.checked).map(c => c.value);
-
-  const districtChecks = [...document.querySelectorAll(".filterDistrictCheck")];
-  state.filters.districts = !districtChecks.length || districtChecks[0].checked
-    ? []
-    : districtChecks.slice(1).filter(c => c.checked).map(c => c.value);
-
+  const checks = [...document.querySelectorAll(".filterDistrictCheck")].slice(1);
+  const selected = checks.filter(c => c.checked).map(c => c.value);
+  state.filters.districts = selected.length === checks.length ? null : selected;
   renderHome(false);
 }
 
@@ -162,30 +168,36 @@ async function loadAds() {
   if (!listEl) return;
 
   const f = state.filters;
+
+  if ((f.cities && !f.cities.length) || (f.districts && !f.districts.length)) {
+    listEl.innerHTML = `<div class="card center"><p>هیچ شهری یا محله‌ای انتخاب نشده.</p></div>`;
+    return;
+  }
+
   const params = new URLSearchParams();
   if (f.q) params.set("q", f.q);
   if (f.category) params.set("category", f.category);
   if (f.subcategory) params.set("subcategory", f.subcategory);
-  if (f.cities.length) params.set("cities", f.cities.join(","));
-  if (f.districts.length) params.set("districts", f.districts.join(","));
+  if (f.cities) params.set("cities", f.cities.join(","));
+  if (f.districts) params.set("districts", f.districts.join(","));
 
   try {
     const data = await api("/ads?" + params.toString());
     listEl.innerHTML = data.ads.length
-      ? data.ads.map(adCardHtml).join("")
+      ? data.ads.map(adCard).join("")
       : `<div class="card center"><p>آگهی‌ای پیدا نشد.</p></div>`;
   } catch (e) {
     listEl.innerHTML = `<div class="card center"><p>بارگذاری انجام نشد.</p></div>`;
   }
 }
 
-function adCardHtml(ad) {
+function adCard(ad) {
   const cover = ad.images && ad.images.length
     ? `<img src="${esc(ad.images[0])}" alt=""
          style="width:100%;height:200px;object-fit:cover;border-radius:12px;margin-bottom:10px">`
     : "";
   return `
-    <div class="card" onclick="renderAdDetail(${ad.id})" style="cursor:pointer">
+    <div class="card" onclick="openAd(${ad.id})" style="cursor:pointer">
       ${cover}
       <div class="ad-title">${esc(ad.title)}</div>
       <div class="ad-price">${formatPrice(ad.price)}</div>
@@ -194,21 +206,4 @@ function adCardHtml(ad) {
         · ${timeAgo(ad.created_at)} · 👁️ ${Number(ad.views).toLocaleString("fa-IR")}
       </p>
     </div>`;
-}
-
-async function renderFavorites() {
-  loading();
-  try {
-    const data = await api("/favorites");
-    appEl.innerHTML = `
-      <h2>❤️ علاقه‌مندی‌های من</h2>
-      ${data.ads.length
-        ? data.ads.map(adCardHtml).join("")
-        : `<div class="card center"><p>هنوز آگهی‌ای را ذخیره نکرده‌ای.</p></div>`}
-      ${navHtml("fav")}
-    `;
-  } catch (e) {
-    showError("اول باید از داخل تلگرام وارد شوی.");
-    renderHome();
-  }
 }
