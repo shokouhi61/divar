@@ -70,45 +70,72 @@ async function renderAdmin() {
 }
 
 function renderAdminMembers() {
+  window.__memberSort = { key: "created_at", dir: -1 };
+  window.__memberShown = 50;
   appEl.innerHTML = `
     <header class="topbar"><h1>اعضا</h1></header>
     <div style="padding:12px 12px 90px">
       <button class="secondary" onclick="renderAdmin()">⬅️ بازگشت به پنل</button>
       <input id="memberSearch" placeholder="جستجو: اسم یا آیدی..."
         oninput="drawMembers()" style="margin-top:10px">
+      <select id="memberFilter" onchange="drawMembers()" style="width:100%;margin-top:8px">
+        <option value="all">همه</option>
+        <option value="today">عضو امروز</option>
+        <option value="week">عضو این هفته</option>
+        <option value="hasAd">آگهی دارد</option>
+        <option value="noAd">بدون آگهی</option>
+        <option value="inviter">دعوت کرده</option>
+        <option value="banned">مسدود</option>
+      </select>
       <div style="display:flex;gap:8px;margin-top:8px">
-        <select id="memberFilter" onchange="drawMembers()" style="flex:1">
-          <option value="all">همه</option>
-          <option value="today">عضو امروز</option>
-          <option value="week">عضو این هفته</option>
-          <option value="hasAd">آگهی دارد</option>
-          <option value="noAd">بدون آگهی</option>
-          <option value="banned">مسدود</option>
-        </select>
-        <select id="memberSort" onchange="drawMembers()" style="flex:1">
-          <option value="newest">جدیدترین عضو</option>
-          <option value="oldest">قدیمی‌ترین عضو</option>
-          <option value="lastSeen">آخرین ورود</option>
-          <option value="activeAds">بیشترین آگهی فعال</option>
-          <option value="ads">بیشترین آگهی</option>
-        </select>
+        <button style="flex:1" onclick="exportMembersExcel()">📥 خروجی اکسل</button>
+        <button class="secondary" style="flex:1" onclick="exportMembersPdf()">📄 خروجی PDF</button>
       </div>
       <p class="hint" id="memberCount"></p>
-      <div id="memberList"></div>
-      <button id="memberMore" class="secondary" style="width:100%;display:none"
+      <div style="overflow-x:auto;background:#fff;border-radius:12px">
+        <table style="border-collapse:collapse;width:100%;min-width:640px;font-size:13px">
+          <thead id="memberHead"></thead>
+          <tbody id="memberBody"></tbody>
+        </table>
+      </div>
+      <button id="memberMore" class="secondary" style="width:100%;margin-top:8px;display:none"
         onclick="window.__memberShown += 50; drawMembers(true)">نمایش بیشتر</button>
     </div>
     ${navHtml("me")}`;
-  window.__memberShown = 50;
   drawMembers();
   window.scrollTo(0, 0);
+}
+
+const MEMBER_COLS = [
+  ["name", "اسم"],
+  ["username", "آیدی"],
+  ["created_at", "عضویت"],
+  ["last_seen", "آخرین ورود"],
+  ["active_ads_count", "آگهی فعال"],
+  ["ads_count", "کل آگهی"],
+  ["invites_count", "دعوت"]
+];
+
+function memberValue(u, key) {
+  if (key === "name")
+    return [u.first_name, u.last_name].filter(Boolean).join(" ") || "بدون نام";
+  if (key === "username") return u.username ? "@" + u.username : "";
+  if (key === "created_at" || key === "last_seen")
+    return new Date(u[key]).toLocaleDateString("fa-IR");
+  return Number(u[key] || 0);
+}
+
+function sortMembersBy(key) {
+  const s = window.__memberSort;
+  if (s.key === key) s.dir = -s.dir;
+  else window.__memberSort = { key, dir: key === "name" || key === "username" ? 1 : -1 };
+  drawMembers();
 }
 
 function drawMembers(keepShown) {
   if (!keepShown) window.__memberShown = 50;
   const q = document.getElementById("memberSearch").value.trim().toLowerCase();
   const filter = document.getElementById("memberFilter").value;
-  const sort = document.getElementById("memberSort").value;
   const now = Date.now();
   const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
 
@@ -120,111 +147,31 @@ function drawMembers(keepShown) {
   if (filter === "week") list = list.filter(u => now - new Date(u.created_at) < 7 * 864e5);
   if (filter === "hasAd") list = list.filter(u => u.ads_count > 0);
   if (filter === "noAd") list = list.filter(u => !u.ads_count);
+  if (filter === "inviter") list = list.filter(u => u.invites_count > 0);
   if (filter === "banned") list = list.filter(u => u.is_banned);
 
-  const by = {
-    newest: (a, b) => new Date(b.created_at) - new Date(a.created_at),
-    oldest: (a, b) => new Date(a.created_at) - new Date(b.created_at),
-    lastSeen: (a, b) => new Date(b.last_seen) - new Date(a.last_seen),
-    activeAds: (a, b) => b.active_ads_count - a.active_ads_count,
-    ads: (a, b) => b.ads_count - a.ads_count
-  };
-  list.sort(by[sort]);
+  const { key, dir } = window.__memberSort;
+  list.sort((a, b) => {
+    let va, vb;
+    if (key === "name" || key === "username") {
+      va = memberValue(a, key); vb = memberValue(b, key);
+      return dir * va.localeCompare(vb, "fa");
+    }
+    if (key === "created_at" || key === "last_seen") {
+      va = new Date(a[key]); vb = new Date(b[key]);
+    } else {
+      va = Number(a[key] || 0); vb = Number(b[key] || 0);
+    }
+    return dir * (va - vb);
+  });
+  window.__memberRows = list;
 
   const num = n => Number(n || 0).toLocaleString("fa-IR");
   document.getElementById("memberCount").textContent =
-    num(list.length) + " نفر";
-  document.getElementById("memberList").innerHTML =
-    list.slice(0, window.__memberShown).map(u => `
-      <div class="card" style="padding:8px 12px;margin-bottom:6px">
-        <b>${esc([u.first_name, u.last_name].filter(Boolean).join(" ") || "بدون نام")}</b>
-        ${u.username ? `<span class="hint"> @${esc(u.username)}</span>` : ""}
-        ${u.is_banned ? `<span style="color:#991b1b"> · مسدود</span>` : ""}
-        <p class="hint" style="margin:2px 0 0">
-          عضویت: ${new Date(u.created_at).toLocaleDateString("fa-IR")}
-          · ورود: ${timeAgo(u.last_seen)}
-          · آگهی فعال: ${num(u.active_ads_count)} از ${num(u.ads_count)}
-        </p>
-      </div>`).join("") || "<p>کسی پیدا نشد.</p>";
-  document.getElementById("memberMore").style.display =
-    list.length > window.__memberShown ? "block" : "none";
-}
+    num(list.length) + " نفر · روی عنوان ستون بزن تا مرتب شود";
 
-async function adminApprove(id) {
-  try {
-    await api("/admin/ads/" + id + "/approve", { method: "POST" });
-    renderAdmin();
-  } catch (e) {
-    showError("تأیید انجام نشد.");
-  }
-}
-
-async function adminReject(id) {
-  const reason = document.getElementById("rejectReason-" + id).value.trim();
-  if (!reason) {
-    showError("اول دلیل رد را بنویس تا کاربر بداند چه چیزی را اصلاح کند.");
-    return;
-  }
-  try {
-    await api("/admin/ads/" + id + "/reject", {
-      method: "POST",
-      body: { reason }
-    });
-    renderAdmin();
-  } catch (e) {
-    showError("رد کردن انجام نشد.");
-  }
-}
-
-async function renderAdminChat(userId) {
-  clearInterval(window.__msgTimer);
-
-  appEl.innerHTML = `
-    <header class="topbar"><h1>گفتگو با کاربر</h1></header>
-    <div style="padding:12px"><button onclick="renderAdmin()">بازگشت</button></div>
-    <div id="msgList" style="display:flex;flex-direction:column;gap:8px;padding:12px 12px 90px"></div>
-    <div style="position:fixed;bottom:70px;right:12px;left:12px;display:flex;gap:8px">
-      <input id="msgInput" placeholder="پاسخت را بنویس..." style="flex:1;padding:12px;border-radius:12px;border:1px solid #ccc">
-      <button id="msgSend">ارسال</button>
-    </div>
-    ${navHtml("me")}`;
-
-  const list = document.getElementById("msgList");
-  const input = document.getElementById("msgInput");
-  let lastCount = -1;
-
-  async function load() {
-    try {
-      const data = await api("/admin/conversations/" + userId);
-      const msgs = data.messages || [];
-      if (msgs.length === lastCount) return;
-      lastCount = msgs.length;
-      list.innerHTML = msgs.map(m => `
-        <div style="align-self:${m.sender === "admin" ? "flex-end" : "flex-start"};background:${m.sender === "admin" ? "#dbeafe" : "#eee"};padding:10px 14px;border-radius:16px;max-width:80%">
-          ${esc(m.body)}
-        </div>`).join("");
-      window.scrollTo(0, document.body.scrollHeight);
-    } catch (e) {}
-  }
-
-  async function send() {
-    const body = input.value.trim();
-    if (!body) return;
-    try {
-      await api("/admin/reply/" + userId, { method: "POST", body: { body } });
-      input.value = "";
-      lastCount = -1;
-      load();
-    } catch (e) {
-      showError("پاسخ ارسال نشد. دوباره تلاش کن.");
-    }
-  }
-
-  document.getElementById("msgSend").onclick = send;
-  input.addEventListener("keydown", e => {
-    if (e.key === "Enter") send();
-  });
-
-  load();
-  window.__msgTimer = setInterval(load, 2000);
-}
+  document.getElementById("memberHead").innerHTML = "<tr>" +
+    MEMBER_COLS.map(([k, label]) => `
+      <th onclick="sortMembersBy('${k}')"
+        style="padding:10px 8px;text-align:right;cursor:pointer;white-space:nowrap;
+              
