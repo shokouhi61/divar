@@ -4,6 +4,9 @@ async function openAd(id) {
     const data = await api("/ads/" + id);
     const ad = data.ad;
 
+    const favData = await api("/favorites").catch(() => ({ ads: [] }));
+    const isFav = (favData.ads || []).some(a => Number(a.id) === Number(ad.id));
+
     const images = ad.images && ad.images.length
       ? ad.images.map(src => `<img class="ad-photo" src="${esc(src)}" alt="">`).join("")
       : `<div class="ad-photo no-img big">📷<br>بدون عکس</div>`;
@@ -40,7 +43,7 @@ async function openAd(id) {
       ${contact}
 
       <button class="secondary full" onclick="toggleFavorite(${ad.id}, this)">
-        ❤️ افزودن به علاقه‌مندی‌ها
+        ${isFav ? "💔 حذف از علاقه‌مندی‌ها" : "❤️ افزودن به علاقه‌مندی‌ها"}
       </button>
 
       <p class="hint center">
@@ -57,6 +60,7 @@ async function openAd(id) {
 }
 
 async function toggleFavorite(id, btn) {
+  btn.disabled = true;
   try {
     const data = await api("/ads/" + id + "/favorite", { method: "POST" });
     btn.textContent = data.favorite
@@ -65,6 +69,7 @@ async function toggleFavorite(id, btn) {
   } catch (e) {
     showError("اول باید از داخل تلگرام وارد شوی.");
   }
+  btn.disabled = false;
 }
 
 async function renderFavorites() {
