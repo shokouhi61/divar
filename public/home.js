@@ -80,15 +80,35 @@ function filterPanelHtml() {
     </div>` : ""}`;
 }
 
+function setFilterCity(city, selected) {
+  let cities = state.filters.cities === null
+    ? [...state.cities]
+    : [...state.filters.cities];
+  if (selected && !cities.includes(city)) cities.push(city);
+  if (!selected) cities = cities.filter(c => c !== city);
+  state.filters.cities = cities.length === state.cities.length ? null : cities;
+}
+
 function syncFilterCities() {
   const checks = [...document.querySelectorAll(".filterCityCheck")];
   const selected = checks.filter(c => c.checked).map(c => c.value);
   state.filters.cities = selected.length === checks.length ? null : selected;
+  if (!selected.includes("ایروان")) {
+    state.filters.districts = [];
+  } else if (state.filters.districts && !state.filters.districts.length) {
+    state.filters.districts = null;
+  }
   renderHome(false);
 }
 
 function toggleAllFilterDistricts(el) {
-  state.filters.districts = el.checked ? null : [];
+  if (el.checked) {
+    state.filters.districts = null;
+    setFilterCity("ایروان", true);
+  } else {
+    state.filters.districts = [];
+    setFilterCity("ایروان", false);
+  }
   renderHome(false);
 }
 
@@ -96,6 +116,7 @@ function syncFilterDistricts() {
   const checks = [...document.querySelectorAll(".filterDistrictCheck")].slice(1);
   const selected = checks.filter(c => c.checked).map(c => c.value);
   state.filters.districts = selected.length === checks.length ? null : selected;
+  setFilterCity("ایروان", selected.length > 0);
   renderHome(false);
 }
 
@@ -162,8 +183,10 @@ async function loadAds() {
   if (!listEl) return;
 
   const f = state.filters;
+  const yerevanSelected = f.cities === null || f.cities.includes("ایروان");
 
-  if ((f.cities && !f.cities.length) || (f.districts && !f.districts.length)) {
+  if ((f.cities && !f.cities.length) ||
+      (yerevanSelected && f.districts && !f.districts.length)) {
     listEl.innerHTML = `<div class="card center"><p>هیچ شهری یا محله‌ای انتخاب نشده.</p></div>`;
     return;
   }
@@ -173,7 +196,7 @@ async function loadAds() {
   if (f.category) params.set("category", f.category);
   if (f.subcategory) params.set("subcategory", f.subcategory);
   if (f.cities) params.set("cities", f.cities.join(","));
-  if (f.districts) params.set("districts", f.districts.join(","));
+  if (yerevanSelected && f.districts) params.set("districts", f.districts.join(","));
 
   try {
     const data = await api("/ads?" + params.toString());
@@ -188,10 +211,10 @@ async function loadAds() {
 function adCard(ad) {
   const cover = ad.images && ad.images.length
     ? `<img src="${esc(ad.images[0])}" alt=""
-         style="width:96px;height:96px;object-fit:cover;border-radius:12px;flex-shrink:0">`
-    : `<div style="width:96px;height:96px;border-radius:12px;flex-shrink:0;
+         style="width:128px;height:128px;object-fit:cover;border-radius:12px;flex-shrink:0">`
+    : `<div style="width:128px;height:128px;border-radius:12px;flex-shrink:0;
          background:#e5e7eb;display:flex;align-items:center;justify-content:center;
-         font-size:36px">📦</div>`;
+         font-size:44px">📦</div>`;
   return `
     <div class="card" onclick="openAd(${ad.id})"
       style="cursor:pointer;display:flex;gap:12px;align-items:center">
